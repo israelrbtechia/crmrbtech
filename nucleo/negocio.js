@@ -216,6 +216,13 @@ Florianópolis Centro e região: R$ 20.
 Biguaçu e região: R$ 30.
 Governador Celso Ramos: R$ 50.
 Florianópolis Norte e Sul da Ilha: R$ 50.`;
+/** Taxas da maquininha da RBTech (dez/2026): a tabela do dono com +1 ponto em cada parcela. */
+const TAXAS_CARTAO_RBTECH = { 1: 3.8, 2: 5.7, 3: 6.07, 4: 6.77, 5: 7.52, 6: 8.34, 7: 9.17, 8: 9.72, 9: 10.69, 10: 10.59, 11: 11.94, 12: 12.7, 13: 14.23, 14: 15.05, 15: 15.89, 16: 17.37, 17: 18.26, 18: 19.14, 19: 20.03, 20: 20.93, 21: 21.82, 22: 22.73, 23: 23.63, 24: 24.54 };
+/** Versão 13: taxas do cartão editáveis no CRM (Configurações > Loja). */
+function migrarV13(cfg) {
+  if (!cfg.cartao) cfg.cartao = { taxas: {}, maxParcelas: 0 };
+  if (!Object.keys(cfg.cartao.taxas || {}).length && /rb\s*tech/i.test(cfg.marca?.nome || "")) cfg.cartao = { taxas: { ...TAXAS_CARTAO_RBTECH }, maxParcelas: 24 };
+}
 /** Versão 12: abordagem "Chegou a sua vez!" (sem cumprimento) e follow-up no dia seguinte. */
 function migrarV12(cfg) {
   if (cfg.ia?.instrucoes) cfg.ia.instrucoes = String(cfg.ia.instrucoes).replace('Bom: "Oi! Temos alguns modelos aqui. Já tem algum em mente ou quer ajuda pra escolher?"', 'Bom: "Chegou a sua vez! Já tem algum modelo em mente ou quer ajuda pra escolher? Te mando as fotos agora mesmo."');
@@ -246,14 +253,15 @@ function migrarV8(cfg) {
 }
 export function migrarConfig(cfg) {
   const v = Number(cfg?.ia?.regrasVersao) || 1;
-  if (v >= 12) return false;
+  if (v >= 13) return false;
   if (v < 7) migrarAte7(cfg);
   if (v < 8) migrarV8(cfg);
   if (v < 9) migrarV9(cfg);
   if (v < 10) migrarV10(cfg);
   if (v < 11) migrarV11(cfg);
-  migrarV12(cfg);
-  cfg.ia.regrasVersao = 12;
+  if (v < 12) migrarV12(cfg);
+  migrarV13(cfg);
+  cfg.ia.regrasVersao = 13;
   return true;
 }
 function migrarAte7(cfg) {
@@ -283,7 +291,7 @@ function migrarAte7(cfg) {
 }
 export const CONFIG_PADRAO = {
   marca: { nome: "RBTech", complemento: "Celulares", nomeIA: "Assistente RBTech", cor: "#ffd60a", logo: "" },
-  ia: { regrasVersao: 12, apiKey: "", modelo: "claude-haiku-5-5", esforco: "low", modoPadrao: "sugerir", espera: 4, instrucoes: `${INSTRUCOES_EXEMPLO}\n\n${BLOCO_JEITO_VENDER}` },
+  ia: { regrasVersao: 13, apiKey: "", modelo: "claude-haiku-5-5", esforco: "low", modoPadrao: "sugerir", espera: 4, instrucoes: `${INSTRUCOES_EXEMPLO}\n\n${BLOCO_JEITO_VENDER}` },
   loja: { site: "", endereco: "", cidade: "Florianópolis - SC", horario: "Segunda a sexta, 9h às 18h. Sábado, 9h às 13h.", pagamento: "Pix, cartão de crédito em até 12x, dinheiro.", soNaEntrega: true, pixChave: "", pixTitular: "", pixBanco: "", entregas: "", garantia: "", sobre: "", duracao: 30 },
   dono: { nome: "", whatsapp: "" },
   google: { clientId: "", calendarId: "primary" },
@@ -300,6 +308,8 @@ export const CONFIG_PADRAO = {
   anuncio: { ativo: true, semMenu: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
   // Ação do dia: oferta real que o dono define (painel ou WhatsApp). É a única urgência que a IA pode usar.
   acao: { texto: "", validaAte: "" },
+  // Taxas da maquininha por número de parcelas (%), editáveis no CRM. Vazio = usa as do site.
+  cartao: { taxas: {}, maxParcelas: 0 },
   followup: {
     // Agente de follow-up: 3 vezes por dia, reativa quem parou depois da proposta e faz o pós-venda.
     agente: true, horarios: "10:00, 14:00, 18:00", reativarDias: 3, posVendaDias: 7, diaSeguinte: true,
@@ -535,8 +545,15 @@ export function criarNucleo(S, ctx = {}) {
   const NOMES_CHECKLIST = { faceid: "Face ID", bateria: "Bateria", sistema: "Sistema", cameras: "Câmeras", tela: "Tela", tampa: "Tampa traseira" };
 
   /** Parcelas no cartão: total = valor × (1 + taxa%), como no site. Parcela sem taxa cadastrada não é oferecida. */
-  function parcelasSite(valor) {
+  /** Taxas do cartão que valem: as do CRM (Configurações > Loja) ou, sem elas, as do site. */
+  function taxasCartao() {
+    const c = S.config.cartao;
+    if (c?.taxas && Object.values(c.taxas).some((t) => t !== "" && t !== null && t !== undefined)) return { taxas: c.taxas, maxParcelas: Number(c.maxParcelas) || 24, doCrm: true };
     const pg = S.siteDados?.pagamento;
+    return pg?.taxas ? { taxas: pg.taxas, maxParcelas: Number(pg.maxParcelas) || 12, doCrm: false } : null;
+  }
+  function parcelasSite(valor) {
+    const pg = taxasCartao();
     const lista = [];
     if (pg?.taxas) {
       const max = Math.max(1, Math.min(24, Number(pg.maxParcelas) || 12));
@@ -601,7 +618,7 @@ export function criarNucleo(S, ctx = {}) {
   Benefícios RB Tech (mande uma vez por conversa, na proposta de fechamento, exatamente como está, com a garantia do aparelho escolhido):
   ${(ch.beneficios || "").trim() || "-"}
 
-  Pagamento: Pix ou dinheiro à vista${Number(pg.descontoPix) ? ` com ${pg.descontoPix}% de desconto no Pix` : " (sem desconto extra no Pix)"}, débito, ou crédito em até ${pg.maxParcelas || 12}x. (A loja não trabalha com boleto, crediário nem carnê: só toque nesse assunto se o cliente perguntar.)
+  Pagamento: Pix ou dinheiro à vista${Number(pg.descontoPix) ? ` com ${pg.descontoPix}% de desconto no Pix` : " (sem desconto extra no Pix)"}, débito, ou crédito em até ${taxasCartao()?.maxParcelas || pg.maxParcelas || 12}x. (A loja não trabalha com boleto, crediário nem carnê: só toque nesse assunto se o cliente perguntar.)
   Débito: sem taxa, mesmo valor do preço à vista${Number(pg.descontoPix) ? " (o desconto do Pix não vale no débito)" : ""}.
   Taxas da maquininha no crédito (acréscimo sobre o valor: total = valor × (1 + taxa)): ${taxas}.
   Para qualquer valor ou parcela, use calcular_pagamento. Primeiro descubra a forma de pagamento; parcela só depois de saber em quantas vezes.
@@ -680,6 +697,7 @@ export function criarNucleo(S, ctx = {}) {
   - Nunca cite outras pessoas confirmando ou decidindo: dono, chefe, gerente, "pessoal da loja", equipe, "pedido de confirmação". Para confirmar estoque ou qualquer informação, diga UMA vez só "Só um minutinho que já confirmo 👊" e não repita isso nas mensagens seguintes. Nunca diga que não tem a informação, que não sabe ou que pediu para alguém.
   - Enquanto espera a confirmação de estoque ou de uma decisão, não ofereça outra opção com preço e detalhes, a não ser que o cliente peça.
   - Valores redondos sem centavos ("R$ 1.899", não "R$ 1.899,00") e sem negrito em toda frase.
+  - Cartão: passe só o valor da parcela ("12x de R$ 214"), calculado com calcular_pagamento, e o total se ele perguntar. NUNCA fale a porcentagem, a taxa ou os juros do cartão, nem que "tem acréscimo de X%". Se perguntarem dos juros, diga só que a parcela já está com tudo incluído.
   - Tom de boa, de quem curte ajudar: interesse real na pessoa e no que ela precisa (para que vai usar, o que incomoda no aparelho atual), não só na venda. Use o nome do cliente quando souber. Nada de texto de robô nem de vendedor insistente.
   - Nunca pergunte se pode consultar o estoque e nunca fale em dono, chefe, gerente ou "mandar para alguém confirmar". Quando precisar confirmar estoque ou valor, use pedir_aprovacao_dono em silêncio e diga só "Só um minutinho que já confirmo 👊".
   - Nunca repita uma pergunta que você fez nas últimas mensagens (ex.: forma de pagamento): se o cliente ainda não respondeu, responda o que ele perguntou e espere.
@@ -1078,8 +1096,8 @@ ${loja.entregas ? `  16. Entrega: antes de falar a taxa, pergunte o bairro e a c
           else {
             const x = opcoes.find((o) => o.n === n);
             if (!x) return { ...saida, erro: `Não há parcelamento em ${n}x. Opções: ${opcoes.map((o) => `${o.n}x`).join(", ")}. Ofereça a mais próxima.` };
-            saida.cartao = { parcelas: x.n, valor_da_parcela: brl2(x.parcela), total_parcelado: brl2(x.total), taxa: `${String(x.taxa).replace(".", ",")}%` };
-            if (!S.siteDados?.pagamento) saida.aviso = "Taxas do cartão não importadas do site: confirme o valor da parcela com o dono.";
+            saida.cartao = { parcelas: x.n, valor_da_parcela: brl2(x.parcela), total_parcelado: brl2(x.total), como_falar: `Fala só "${x.n}x de ${brl(x.parcela)}" (e o total, se ele perguntar). Nunca fale porcentagem, taxa ou juros.` };
+            if (!taxasCartao()) saida.aviso = "Taxas do cartão não cadastradas: confirme o valor da parcela com o dono.";
           }
         }
         if (entrada > 0) saida.observacao = S.siteDados?.avaliacao?.observacao || "A avaliação do usado é confirmada na loja depois do teste.";
@@ -1669,6 +1687,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
   const PROIBIDAS = [
     [/n[aã]o (consigo|d[aá] pra|da para|consegui) (abrir|acessar|ver|carregar)[^.!?\n]{0,40}(link|an[uú]ncio|marketplace|publica[cç][aã]o|post)/i, "falou que não consegue abrir/ver o link ou o anúncio"],
     [/n[aã]o (tenho|possuo|temos|sei|tenho aqui)( aqui)?( agora)? (essa|esta|a|tal|nenhuma)? ?informa[cç][aã]o|n[aã]o sei (te )?(dizer|informar|responder|confirmar)|n[aã]o tenho como (saber|confirmar|te dizer|te informar)|\b(algu[eé]m|uma pessoa|um atendente|um vendedor|o respons[aá]vel)\b[^.!?\n]{0,30}(da loja|confirmar|te responder|vai falar|vai te)|pedi (pra|para) (algu[eé]m|a loja|o pessoal)/i, "disse que não tem a informação ou que pediu para alguém; diga só \"Só um minutinho que já confirmo 👊\""],
+    [/(taxa|juros|acr[eé]scimo)[^.!?\n]{0,30}\d+([.,]\d+)?\s?%|\d+([.,]\d+)?\s?%[^.!?\n]{0,25}(de )?(taxa|juros|acr[eé]scimo)/i, "falou a porcentagem de taxa/juros do cartão; passe só o valor da parcela"],
     [/\b(pessoal|equipe|gerente|chefe|dono|patr[aã]o|respons[aá]vel)(es)? da loja\b|\bcom (o|a|os) (pessoal|dono|chefe|gerente|equipe|respons[aá]vel)\b|pedido de confirma[cç][aã]o|\bconfirmar com (o|a) /i, "citou outras pessoas confirmando (dono, pessoal da loja, equipe, pedido de confirmação)"],
   ];
   /** A resposta repete uma pergunta que a loja fez nas últimas mensagens? Devolve a pergunta repetida. */
@@ -2202,6 +2221,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

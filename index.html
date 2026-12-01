@@ -107,6 +107,8 @@ body.bloqueado .lateral { display: none; }
 .kpi b { display: block; font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
 .kpi span { color: var(--suave); font-size: .85rem; }
 .kpi.destaque { border-color: var(--marca); }
+.taxas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.taxas-grade .campo span { font-weight: 600; color: var(--texto); }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .kpi[data-a] { transition: border-color .15s, transform .15s; }
 .kpi[data-a]:hover { border-color: #555; transform: translateY(-1px); }
@@ -1971,7 +1973,7 @@ function painelInspetor() {
 }
 // ---------------------------------------------------------------- Configurações
 const ABAS_CONFIG = [
-  ["loja", "🏪", "Loja e marca", ["Marca", "Loja", "Dono"]],
+  ["loja", "🏪", "Loja e marca", ["Marca", "Loja", "Taxas do cartão", "Dono"]],
   ["ia", "🤖", "IA e atendimento", ["Inteligência artificial"]],
   ["whatsapp", "💬", "WhatsApp", ["WhatsApp", "Saudação com menu", "Leads de anúncio"]],
   ["voz", "🎙️", "Voz e áudio", ["Voz e áudio"]],
@@ -2038,6 +2040,14 @@ function configSecoes() {
     <label class="campo largo"><span>Garantia</span><input type="text" id="c-loja-garantia" value="${esc(loja.garantia)}" placeholder="Ex.: 90 dias nos seminovos, 1 ano Apple nos lacrados"></label>
     <label class="campo largo"><span>Sobre a loja</span><textarea id="c-loja-sobre" rows="4" placeholder="O que a loja vende, serviços (reparo, troca de bateria…), diferenciais, se aceita usado na troca, se faz entrega e onde…">${esc(loja.sobre)}</textarea></label>
   </div></div>
+
+  <h2>Taxas do cartão</h2>
+  <div class="cartao">
+    <p class="suave peq" style="margin-top:0">Taxa da maquininha em cada número de parcelas. A IA calcula sozinha o valor da parcela (preço + taxa, dividido pelas parcelas) e passa ao cliente só o valor, nunca a porcentagem. Deixe vazia a parcela que você não faz.</p>
+    <div class="taxas-grade">${Array.from({ length: 24 }, (_, i) => i + 1).map((n) => `<label class="campo"><span>${n}x</span><input type="number" step="0.01" min="0" data-taxa="${n}" value="${esc(S.config.cartao?.taxas?.[n] ?? "")}" placeholder="%"></label>`).join("")}</div>
+    <div class="linha" style="margin-top:12px"><span class="suave peq">Somar a todas:</span><input type="number" step="0.01" id="taxa-somar" value="1" style="width:90px"><button class="btn pq" data-a="taxas-somar">Somar</button>
+      <span class="espaco"></span><span class="suave peq" id="taxa-exemplo">${(() => { const l = N.parcelasSite(1000); const x = l.find((o) => o.n === 12) || l.at(-1); return `Exemplo: R$ 1.000 em ${x.n}x = ${x.n}x de ${brl(x.parcela)}`; })()}</span></div>
+  </div>
 
   <h2>Dono</h2>
   <div class="cartao"><div class="form">
@@ -2461,6 +2471,12 @@ ACOES["acao-salvar"] = () => {
   toast("Ação do dia salva: a IA já usa nas conversas.", "ok");
 };
 ACOES["acao-apagar"] = () => { S.config.acao = { texto: "", validaAte: "" }; salvar("config"); render(); toast("Ação do dia apagada.", "ok"); };
+ACOES["taxas-somar"] = () => {
+  const mais = Number(String($("#taxa-somar").value).replace(",", ".")) || 0;
+  if (!mais) return;
+  for (const el of $$("[data-taxa]")) if (el.value.trim() !== "") el.value = (Math.round((Number(el.value) + mais) * 100) / 100).toFixed(2);
+  toast(`Somei ${String(mais).replace(".", ",")} ponto(s) a cada parcela. Confira e toque em Salvar configurações.`, "ok");
+};
 ACOES["fu-regras"] = () => {
   const f = S.config.followup;
   abrirModal("Regras de follow-up", `
@@ -3025,6 +3041,9 @@ ACOES["salvar-config"] = () => {
     cfg[grupo][campo] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value.trim();
   }
   cfg.dono.whatsapp = telefoneCompleto(cfg.dono.whatsapp);
+  const taxas = {};
+  for (const el of $$("[data-taxa]")) if (el.value.trim() !== "") taxas[el.dataset.taxa] = Math.round(Number(el.value.replace(",", ".")) * 100) / 100;
+  if ($$("[data-taxa]").length) cfg.cartao = { taxas, maxParcelas: Math.max(1, ...Object.keys(taxas).map(Number), 1) };
   const desde = $("#ativo-desde");
   if (desde) cfg.atendimento.ativoDesde = desde.value ? (deLocal(desde.value)?.toISOString() ?? cfg.atendimento.ativoDesde) : null;
   salvar("config"); aplicarMarca(); render();
