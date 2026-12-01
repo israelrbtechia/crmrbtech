@@ -1614,6 +1614,10 @@ TELAS.painel = () => {
         <div>${S.log.length ? S.log.slice(0, 10).map((l) => `<div class="ativ ${l.tipo === "erro" ? "erro" : ""}"><span class="quando">${dataCurta(l.em)} ${hora(l.em)}</span><span class="txt">${esc(l.texto)}</span></div>`).join("") : `<div class="vazio">Sem atividade ainda.</div>`}</div></div>
     </div>
     <div>
+      <div class="cartao" style="${N.acaoDoDia() ? "border-color:rgba(255,214,10,.5)" : ""}">${cardCab("Ação do dia", N.acaoDoDia() ? `<span class="etq vd">vale até ${esc(N.acaoDoDia().ate)}</span>` : `<span class="etq">sem ação</span>`)}
+        <p class="suave peq" style="margin:-6px 0 10px">A oferta real que a IA usa no "Chegou a sua vez!" e no follow-up do dia seguinte. Sem ação, ela não usa "só hoje" nem "últimas unidades".</p>
+        <input type="text" id="acao-texto" data-manter value="${esc(N.acaoDoDia()?.texto || "")}" placeholder="Ex.: iPhone 13 128GB por R$ 1.899 à vista">
+        <div class="linha" style="margin-top:8px"><select id="acao-dias" style="width:auto">${[[1, "Só hoje"], [2, "Hoje e amanhã"], [3, "3 dias"], [7, "7 dias"]].map(([d, t]) => `<option value="${d}" ${d === 2 ? "selected" : ""}>${t}</option>`).join("")}</select><span class="espaco"></span>${N.acaoDoDia() ? `<button class="btn pq fantasma" data-a="acao-apagar">Apagar</button>` : ""}<button class="btn pq prim" data-a="acao-salvar">Salvar ação</button></div></div>
       <div class="cartao">${cardCab(`Precisa de você ${precisam.length ? `<span class="conta">${precisam.length}</span>` : ""}`, linkIr("conversas", "Ver conversas"))}
         <div class="lista">${precisam.length ? precisam.slice(0, 8).map((c) => { const [txt, chip] = motivo(c); return `
         <div class="item" data-a="abrir-conv" data-id="${c.id}"><div class="avatar">${esc(iniciais(c.nome))}</div><div class="espaco"><b>${esc(nomeCli(c))}</b><div class="suave peq">${txt}</div></div>${chip}<span class="seta">${ICONES.seta}</span></div>`; }).join("") : `<div class="vazio">Tudo em dia. Nenhum cliente esperando você.</div>`}</div></div>
@@ -2448,12 +2452,22 @@ ACOES["fu-pausar"] = (el) => {
   salvar("contatos"); render();
   toast(c.fu.pausado ? `Follow-up pausado para ${nomeCli(c)}.` : `Follow-up retomado para ${nomeCli(c)}.`);
 };
+ACOES["acao-salvar"] = () => {
+  const texto = $("#acao-texto").value.trim();
+  if (!texto) return toast("Escreva a oferta da ação do dia.", "erro");
+  const dias = Number($("#acao-dias").value) || 1;
+  S.config.acao = { texto, validaAte: dataLocalISO(new Date(Date.now() + (dias - 1) * 864e5)) };
+  salvar("config"); render();
+  toast("Ação do dia salva: a IA já usa nas conversas.", "ok");
+};
+ACOES["acao-apagar"] = () => { S.config.acao = { texto: "", validaAte: "" }; salvar("config"); render(); toast("Ação do dia apagada.", "ok"); };
 ACOES["fu-regras"] = () => {
   const f = S.config.followup;
   abrirModal("Regras de follow-up", `
     <p class="suave peq">Quando o cliente para de responder, a IA manda uma mensagem para retomar a conversa, do seu jeito. Se ele voltar a falar, a sequência zera. Se não responder a nenhuma, o cartão vai para <b>Perdido</b>, e volta sozinho para o funil se ele aparecer de novo.</p>
     <div class="form">
       <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-agente" ${f.agente !== false ? "checked" : ""}> <b>Agente de follow-up</b> (WhatsApp): reativa quem parou de responder depois da proposta e faz o pós-venda</label>
+      <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-diaseg" ${f.diaSeguinte !== false ? "checked" : ""}> <b>Follow-up no dia seguinte</b>: quem conversou ontem querendo comprar e não fechou recebe uma mensagem na 1ª rodada do dia (com a ação do dia, se tiver)</label>
       <label class="campo"><span>Rodadas por dia <small>(horários)</small></span><input type="text" id="fu-horarios" value="${esc(f.horarios || "10:00, 14:00, 18:00")}"></label>
       <label class="campo"><span>Reativar quem não respondeu à proposta depois de <small>(dias)</small></span><input type="number" id="fu-reativar" min="1" value="${esc(f.reativarDias || 3)}"></label>
       <label class="campo"><span>Pós-venda depois da compra <small>(dias; compra = PDF de recibo/proposta aceita ou cartão em Fechado)</small></span><input type="number" id="fu-posvenda" min="1" value="${esc(f.posVendaDias || 7)}"></label>
@@ -2473,6 +2487,7 @@ ACOES["fu-regras"] = () => {
       ...f,
       ativo: $("#fu-ativo").checked,
       agente: $("#fu-agente").checked,
+      diaSeguinte: $("#fu-diaseg").checked,
       horarios: $("#fu-horarios").value.trim() || "10:00, 14:00, 18:00",
       reativarDias: Math.max(1, Number($("#fu-reativar").value) || 3),
       posVendaDias: Math.max(1, Number($("#fu-posvenda").value) || 7),

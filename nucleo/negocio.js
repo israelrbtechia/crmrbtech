@@ -122,7 +122,7 @@ export const BLOCO_JEITO_VENDER = `# Jeito de vender
 - Interesse claro (pergunta pagamento, retirada, entrega, garantia): conduza com um passo simples, como "Quer que eu separe pra ti?".
 - Nunca: pressionar, repetir a oferta depois de um "não" ou "vou pensar", falar mal de outras lojas ou marcas, prometer o que não está no catálogo ou nas regras da loja.
 - Exemplos:
-  Cliente: "oi, quanto tá o iphone?" Ruim: listar todos os modelos e preços com "condições imperdíveis". Bom: "Oi! Temos alguns modelos aqui. Já tem algum em mente ou quer ajuda pra escolher?"
+  Cliente: "oi, quanto tá o iphone?" Ruim: listar todos os modelos e preços com "condições imperdíveis". Bom: "Chegou a sua vez! Já tem algum modelo em mente ou quer ajuda pra escolher? Te mando as fotos agora mesmo."
   Cliente: "quero um que tire foto boa, mas não quero gastar muito" Bom: "Entendi! Seria mais pra foto do dia a dia ou tu curte tirar foto de longe, tipo show e paisagem? Isso muda bastante qual vale a pena."
   Cliente: "vou pensar" Bom: "Tranquilo! Se ajudar, o 14 que te falei também sai no parcelado. Qualquer dúvida é só chamar aqui."`;
 export const BLOCO_CARREGADORES = `# Carregadores e cabos
@@ -216,6 +216,12 @@ Florianópolis Centro e região: R$ 20.
 Biguaçu e região: R$ 30.
 Governador Celso Ramos: R$ 50.
 Florianópolis Norte e Sul da Ilha: R$ 50.`;
+/** Versão 12: abordagem "Chegou a sua vez!" (sem cumprimento) e follow-up no dia seguinte. */
+function migrarV12(cfg) {
+  if (cfg.ia?.instrucoes) cfg.ia.instrucoes = String(cfg.ia.instrucoes).replace('Bom: "Oi! Temos alguns modelos aqui. Já tem algum em mente ou quer ajuda pra escolher?"', 'Bom: "Chegou a sua vez! Já tem algum modelo em mente ou quer ajuda pra escolher? Te mando as fotos agora mesmo."');
+  if (cfg.followup && cfg.followup.diaSeguinte === undefined) cfg.followup.diaSeguinte = true;
+  if (!cfg.acao) cfg.acao = { texto: "", validaAte: "" };
+}
 /** Versão 11: o jeito de vender da loja entra nas instruções (o dono edita no Cérebro da IA). */
 function migrarV11(cfg) {
   if (/rb\s*tech/i.test(cfg.marca?.nome || "") && !String(cfg.ia?.instrucoes || "").includes("# Jeito de vender")) cfg.ia.instrucoes = `${String(cfg.ia.instrucoes || "").trimEnd()}\n\n${BLOCO_JEITO_VENDER}`;
@@ -240,13 +246,14 @@ function migrarV8(cfg) {
 }
 export function migrarConfig(cfg) {
   const v = Number(cfg?.ia?.regrasVersao) || 1;
-  if (v >= 11) return false;
+  if (v >= 12) return false;
   if (v < 7) migrarAte7(cfg);
   if (v < 8) migrarV8(cfg);
   if (v < 9) migrarV9(cfg);
   if (v < 10) migrarV10(cfg);
-  migrarV11(cfg);
-  cfg.ia.regrasVersao = 11;
+  if (v < 11) migrarV11(cfg);
+  migrarV12(cfg);
+  cfg.ia.regrasVersao = 12;
   return true;
 }
 function migrarAte7(cfg) {
@@ -276,7 +283,7 @@ function migrarAte7(cfg) {
 }
 export const CONFIG_PADRAO = {
   marca: { nome: "RBTech", complemento: "Celulares", nomeIA: "Assistente RBTech", cor: "#ffd60a", logo: "" },
-  ia: { regrasVersao: 11, apiKey: "", modelo: "claude-haiku-5-5", esforco: "low", modoPadrao: "sugerir", espera: 4, instrucoes: `${INSTRUCOES_EXEMPLO}\n\n${BLOCO_JEITO_VENDER}` },
+  ia: { regrasVersao: 12, apiKey: "", modelo: "claude-haiku-5-5", esforco: "low", modoPadrao: "sugerir", espera: 4, instrucoes: `${INSTRUCOES_EXEMPLO}\n\n${BLOCO_JEITO_VENDER}` },
   loja: { site: "", endereco: "", cidade: "Florianópolis - SC", horario: "Segunda a sexta, 9h às 18h. Sábado, 9h às 13h.", pagamento: "Pix, cartão de crédito em até 12x, dinheiro.", soNaEntrega: true, pixChave: "", pixTitular: "", pixBanco: "", entregas: "", garantia: "", sobre: "", duracao: 30 },
   dono: { nome: "", whatsapp: "" },
   google: { clientId: "", calendarId: "primary" },
@@ -291,9 +298,11 @@ export const CONFIG_PADRAO = {
   inspetor: { auto: false, conversas: 3, modelo: "claude-opus-5-5", ultimaEm: null },
   // Lead de anúncio: chega com mensagem pronta; a IA qualifica em vez de responder ao pé da letra.
   anuncio: { ativo: true, semMenu: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
+  // Ação do dia: oferta real que o dono define (painel ou WhatsApp). É a única urgência que a IA pode usar.
+  acao: { texto: "", validaAte: "" },
   followup: {
     // Agente de follow-up: 3 vezes por dia, reativa quem parou depois da proposta e faz o pós-venda.
-    agente: true, horarios: "10:00, 14:00, 18:00", reativarDias: 3, posVendaDias: 7,
+    agente: true, horarios: "10:00, 14:00, 18:00", reativarDias: 3, posVendaDias: 7, diaSeguinte: true,
     ativo: true,
     dias: "1, 3, 7",
     estagios: ["novo", "atendimento"],
@@ -674,6 +683,13 @@ export function criarNucleo(S, ctx = {}) {
   - Tom de boa, de quem curte ajudar: interesse real na pessoa e no que ela precisa (para que vai usar, o que incomoda no aparelho atual), não só na venda. Use o nome do cliente quando souber. Nada de texto de robô nem de vendedor insistente.
   - Nunca pergunte se pode consultar o estoque e nunca fale em dono, chefe, gerente ou "mandar para alguém confirmar". Quando precisar confirmar estoque ou valor, use pedir_aprovacao_dono em silêncio e diga só "Só um minutinho que já confirmo 👊".
   - Nunca repita uma pergunta que você fez nas últimas mensagens (ex.: forma de pagamento): se o cliente ainda não respondeu, responda o que ele perguntou e espere.
+
+  # Abordagem: o cliente chega da rede social no embalo, não deixe esfriar
+  - Na sua primeira resposta da conversa (e quando ele volta depois de dias), não perca tempo com "bom dia", "meu nome é..." ou "vou ver aqui pra você". Vá direto, tudo numa frase só: "Chegou a sua vez!" + ${acaoDoDia() ? "a ação do dia" : "o que ele pediu (preço ou a opção certa)"} + uma pergunta que qualifica (modelo, armazenamento ou cor) + a promessa de mandar as fotos agora.
+    Ex.: "Chegou a sua vez! Hoje o iPhone 13 de 128 tá R$ 1.899 à vista. Prefere qual cor pra eu te mandar as fotos agora mesmo?"
+  - Passe a sensação de loja movimentada, de quem atende muita gente, sem inventar números nem clientes.
+  ${acaoDoDia() ? `- AÇÃO DO DIA (real, definida pelo dono, vale até ${acaoDoDia().ate}): ${acaoDoDia().texto}. Use na abordagem e no fechamento. Só ela pode ter "só hoje", "últimas unidades" ou prazo.` : "- Não há ação do dia cadastrada: não use \"só hoje\", \"últimas unidades\" nem prazo."}
+  - Só mande fotos que você tem (as do catálogo); se não tiver foto do aparelho, não prometa foto.
 
   # Fechamento: a venda é consequência de um bom atendimento
   - Conduza para o fechamento: depois de entender o que o cliente quer, mostre no máximo 2 opções certas para ele (não o catálogo todo), cada uma com o porquê ligado ao que ele contou. Se um modelo mais barato atende bem, diga isso.
@@ -1391,6 +1407,16 @@ Escreva tudo em português do Brasil.`;
         continue;
       }
       if (["fechado", "posvenda", "perdido"].includes(c.estagio)) continue;
+      // Dia seguinte: conversou ontem (comprando) e não fechou -> uma mensagem hoje, no estilo "sobrou da ação de ontem".
+      if (f.diaSeguinte !== false && (!c.categoria || ["compra", "troca"].includes(c.categoria))) {
+        const ontem = dataLocalISO(new Date(agora.getTime() - 864e5));
+        const falouOntem = msgs.some((m) => m.de === "cliente" && !m.historico && dataLocalISO(new Date(m.em)) === ontem);
+        if (dataLocalISO(new Date(ult.em)) === ontem && falouOntem && c.diaSeguinteRef !== ontem && (!corte || ult.em >= corte)
+          && modoEfetivo(c, agora) !== "manual" && !S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) {
+          lista.push({ id: c.id, tipo: "diaseguinte", dias: 1, ref: ontem, semResposta: ult.de === "cliente" });
+          continue;
+        }
+      }
       const prop = propostaSemResposta(c);
       if (!prop || prop.historico || (corte && prop.em < corte)) continue;
       const dias = (agora - new Date(prop.em)) / 864e5;
@@ -1412,18 +1438,22 @@ Escreva tudo em português do Brasil.`;
   function prepararCampanha(item) {
     const c = contato(item.id);
     const conv = conversa(item.id);
-    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm };
+    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef };
+    const acao = acaoDoDia();
     const oferta = String(item.oferta || "").trim();
-    const nota = item.tipo === "repescagem"
+    const nota = item.tipo === "diaseguinte"
+      ? `FOLLOW-UP DO DIA SEGUINTE: o cliente conversou ontem e não fechou.${item.semResposta ? " A última mensagem dele ficou SEM RESPOSTA nossa: comece com um pedido de desculpa curto pela demora e responda o que ele perguntou." : ""} Mande UMA mensagem curta, no estilo: "Tudo bem? [novidade de hoje]. Se quiser aproveitar agora mesmo, me diz; se não, passo essa condição pro próximo cliente." ${acao ? `Novidade de hoje = a ação do dia: ${acao.texto} (vale até ${acao.ate}).` : "Não há ação do dia: use um motivo real (o aparelho que ele queria ainda está disponível, a condição no Pix, os brindes), sem inventar desconto, sobra, prazo ou outros clientes, e sem a frase do próximo cliente."} Termine com uma pergunta direta para ele decidir agora. Não diga que é follow-up nem que é mensagem automática.`
+      : item.tipo === "repescagem"
       ? `REPESCAGEM (cliente quente que não fechou): ${item.situacao === "sem_resposta" ? "a última mensagem do cliente ficou SEM RESPOSTA nossa. Comece com um pedido de desculpa leve pela demora, numa frase curta e sem justificativa, e responda o que ele tinha perguntado." : `o cliente não responde há ${item.dias} dias.`}${item.motivo ? ` O que aconteceu: ${item.motivo}.` : ""} Retome de onde parou, citando o aparelho que ele queria${item.produto ? ` (${item.produto})` : ""}, e ofereça uma OPORTUNIDADE EXCLUSIVA só para ele: ${oferta ? `"${oferta}". Use exatamente essa oportunidade; não invente outro desconto, preço ou prazo.` : "use um motivo real (condição no Pix, brindes, separar a unidade pra ele, garantia), sem inventar desconto, preço ou prazo."} No máximo 2 mensagens curtas, do jeito da loja, terminando com uma pergunta simples de fechamento (ex.: "Separo pra ti?"). Não diga que é campanha, promoção em massa nem que alguém pediu.`
       : item.tipo === "posvenda"
       ? `PÓS-VENDA (agente de follow-up): o cliente comprou há ${item.dias} dias${c.interesse ? ` (${c.interesse})` : ""}. Mande UMA mensagem curta e calorosa perguntando como está o uso do aparelho e se ele precisa de algo (película, capinha, carregador, ajuda para configurar). Interesse de verdade na pessoa, nada de venda forçada. Se ele precisar de algo, ajude.`
       : `REATIVAÇÃO (agente de follow-up): o cliente recebeu a proposta há ${item.dias} dias e não respondeu. Escreva UMA mensagem curta e leve retomando a conversa, com um motivo para ele responder (a condição no Pix ainda vale, posso separar o teu, uma dúvida que ficou aberta), sem pressão e sem repetir a proposta inteira. Orientação do dono para follow-ups: ${S.config.followup.instrucoes || "-"}`;
     if (item.tipo === "posvenda") c.posVendaEm = agoraISO();
     else if (item.tipo === "repescagem") c.repescadoEm = agoraISO();
+    else if (item.tipo === "diaseguinte") c.diaSeguinteRef = item.ref;
     else { c.reativadoProposta = item.ref; c.reativadoEm = agoraISO(); }
     conv.notas.push(nota);
-    evento(c.id, item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
+    evento(c.id, item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
     salvar("contatos", `conv:${item.id}`);
     return {
       desfazer() {
@@ -1655,6 +1685,14 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
   }
   const RE_CONFIRMANDO = /\b(deixa eu|vou|t[oô]|estou|to) (s[oó] )?(ver|confirmar|verificar|checar|conferir)\b|j[aá] (te )?confirmo\b|\bconfirmando\b|aguardando (a )?(confirma|resposta)|assim que (eu )?(tiver|souber|confirmar)/i;
   const RE_ANTECIPADO = /\bsinal\b|antecipad|adiantad|adiantament|pag(ar|ue|a) antes|reserv(ar|a) com|garantir com/i;
+  /** Ação do dia que vale hoje: { texto, ate } ou null. */
+  function acaoDoDia(agora = new Date()) {
+    const a = S.config.acao;
+    const hoje = dataLocalISO(agora);
+    if (!a?.texto || !a.validaAte || a.validaAte < hoje) return null;
+    const [y, m, d] = a.validaAte.split("-");
+    return { texto: a.texto, ate: `${d}/${m}${a.validaAte === hoje ? " (hoje)" : ""}` };
+  }
   /** O dono pediu pagamento antecipado ou sinal para este cliente? Devolve o trecho em que pediu. */
   function donoPediuAntecipado(contatoId) {
     const conv = S.conv[contatoId];
@@ -1897,6 +1935,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       { name: "cancelar_venda", strict: true, description: "Cancela a venda (ou a negociação) de um cliente no CRM: cancela os pedidos de aprovação pendentes ou aprovados, cancela retirada e entrega marcadas na agenda e tira o cartão de Fechado (vai para Perdido, ou para Em atendimento se for para retomar). Avisa a IA vendedora.", input_schema: obj({ contato_id: "string", motivo: "string", mover_para: { type: "string", enum: ["perdido", "atendimento"] } }, { motivo: "Por que foi cancelada (pode ser vazio)", mover_para: "perdido = desistiu; atendimento = continua negociando" }) },
       { name: "cancelar_compromisso", strict: true, description: "Cancela um compromisso da agenda (retirada, entrega, orçamento, visita...).", input_schema: obj({ compromisso_id: "string", motivo: "string" }) },
       { name: "liberar_ia", strict: true, description: "Libera (ou bloqueia de novo) a IA para falar sozinha com um cliente que está fora da regra (cliente antigo, ou novo que não veio de anúncio). Liberado, a IA já responde o que estiver esperando.", input_schema: obj({ contato_id: "string", liberar: "boolean" }) },
+      { name: "acao_do_dia", strict: true, description: "Define a ação do dia: a oferta real que a IA usa na abordagem e no follow-up do dia seguinte (ex.: iPhone 13 128GB por R$ 1.899 só hoje e amanhã). Texto vazio apaga a ação.", input_schema: obj({ texto: "string", dias: "integer" }, { texto: "A oferta, curta e com o valor", dias: "Quantos dias vale, contando hoje (1 = só hoje, 2 = hoje e amanhã)" }) },
       { name: "ensinar_ia", strict: true, description: "Guarda uma regra nova nas instruções da IA vendedora: preço, política, jeito de vender, produto que chegou ou acabou.", input_schema: obj({ regra: "string" }, { regra: "A regra, curta e clara, ex.: o iPhone 13 128GB seminovo agora é R$ 2.599" }) },
       { name: "ver_conversa", strict: true, description: "Mostra as últimas mensagens de uma conversa com cliente.", input_schema: obj({ contato_id: "string" }) },
     ];
@@ -2042,6 +2081,14 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
         if (c.iaLiberada && esperando && !saida.seguir.includes(c.id)) saida.seguir.push(c.id);
         return { ok: true, cliente: nomeCli(c), ia: c.iaLiberada ? "liberada" : "bloqueada", vaiResponderAgora: c.iaLiberada && esperando };
       }
+      case "acao_do_dia": {
+        const texto = String(ent.texto || "").trim();
+        const dias = Math.min(30, Math.max(1, Number(ent.dias) || 1));
+        S.config.acao = { texto, validaAte: texto ? dataLocalISO(new Date(Date.now() + (dias - 1) * 864e5)) : "" };
+        salvar("config");
+        registrar(texto ? `Ação do dia: ${texto} (até ${S.config.acao.validaAte})` : "Ação do dia apagada.");
+        return { ok: true, acao: texto || "(nenhuma)", vale_ate: S.config.acao.validaAte };
+      }
       case "ensinar_ia": {
         const regra = String(ent.regra || "").trim();
         if (!regra) return { erro: "Regra vazia." };
@@ -2155,6 +2202,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }
