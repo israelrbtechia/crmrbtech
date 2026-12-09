@@ -735,6 +735,7 @@ export function criarNucleo(S, ctx = {}) {
   11. Reparo e assistência técnica: não fale de pagamento (formas, parcelas, Pix, desconto à vista) antes de o cliente aprovar o orçamento ou a OS. Se ele perguntar antes, responda curto.
   12. iPhone de entrada (troca): depois de avaliar o usado, ANTES de falar qualquer valor, pergunte se ele prefere pagar a diferença à vista ou parcelado. Conforme a resposta, passe só esse valor: à vista, só o valor à vista da diferença; parcelado, só a simulação parcelada (nas vezes que ele pediu; se não disse, simule em 12x e diga que dá para ajustar).
   13. Modelo, cor ou armazenamento que o cliente pediu e que não está no catálogo ou está sem estoque (inclusive Xiaomi e acessórios que não estão no catálogo nem nas instruções do dono): não diga logo que não tem. Use pedir_decisao_dono, com o que há de mais parecido no catálogo e a sua sugestão, e diga ao cliente, curto e uma vez só, que vai ver e já retorna. Não ofereça outra opção enquanto a decisão não chega, a não ser que o cliente peça. Se o dono já respondeu sobre esse aparelho (bloco "JÁ CONFIRMADO PELO DONO"), não pergunte de novo: o que ele disse vale mais que o catálogo. Quando a decisão chegar (mensagem de sistema), siga o que o dono decidiu.
+  13b. Cliente deixou a decisão para outro dia ("vou pensar", "te falo amanhã", "segunda eu vejo", "recebo dia 10", "vou ver com minha esposa"): respeite, sem pressionar, e use sugerir_reativacao em silêncio com o dia que ele disse (horário comercial). O dono aprova pelo WhatsApp e, na hora, você retoma a negociação.
   14. Pedido de desconto ("faz por menos?", "tem desconto?", "consegue melhorar?", "à vista sai quanto?" depois de já ter o valor) ou contraproposta ("faz 1500?", "te dou 1800 no pix"): use pedir_desconto_dono (com oferta_cliente = o valor que ele ofereceu, se ofereceu). Se ele JÁ sabia o preço, não responda nada ao cliente nessa vez. Se ele fez a oferta SEM saber o preço (ex.: "faz 1500 à vista?" logo de cara), passe agora o preço normal, curto, com um benefício, sem comentar a oferta e sem dizer que vai ver desconto; quando o dono liberar, você volta com a boa notícia. Se ainda não sabe qual aparelho é, pergunte primeiro e peça o desconto quando souber. Quando o dono liberar, responda na hora, animado ("Olá, consigo sim um descontinho pra ti!"), com o valor novo, e conduza para fechar. Se ele negar, segure o preço com valor, sem dizer que consultou alguém.
 
 ${loja.soNaEntrega !== false ? `  15. Pagamento é SEMPRE só na entrega (ou na retirada na loja): o cliente paga quando recebe o aparelho. Ao falar de pagamento, fechar a venda ou combinar a entrega, avise com naturalidade que o pagamento é só na entrega.${loja.pixChave ? ` Se o cliente for pagar no Pix ou pedir a chave, pode mandar a chave Pix para ele deixar salva, dizendo que é para pagar na hora da entrega. Mande a chave numa mensagem separada (com ---), só ela, para ficar fácil de copiar: "${loja.pixChave}", e diga de quem é (${loja.pixTitular || marca.nome}${loja.pixBanco ? `, ${loja.pixBanco}` : ""}).` : ""} Nunca peça pagamento antecipado, sinal, adiantamento ou comprovante antes da entrega, a não ser que a nota de sistema diga que o dono pediu isso nesta negociação; aí siga exatamente o que ele pediu (valor e prazo). Reparo segue a regra 11.
@@ -790,7 +791,7 @@ ${loja.entregas ? `  16. Entrega: antes de falar a taxa, pergunte o bairro e a c
   /** O que o dono já respondeu para este cliente (vale para a conversa inteira; últimos 3 dias). */
   function jaConfirmado(contatoId) {
     const limite = Date.now() - 3 * 864e5;
-    return S.aprovacoes.filter((a) => a.contatoId === contatoId && new Date(a.respondidaEm || 0) > limite && ((a.tipo === "decisao" && a.status === "respondida") || (a.tipo !== "decisao" && a.tipo !== "desconto" && a.status === "aprovada")));
+    return S.aprovacoes.filter((a) => a.contatoId === contatoId && new Date(a.respondidaEm || 0) > limite && ((a.tipo === "decisao" && a.status === "respondida") || (!["decisao", "desconto", "reativacao"].includes(a.tipo) && a.status === "aprovada")));
   }
   function ferramentas() {
     const obj = (props, desc = {}) => ({ type: "object", additionalProperties: false, required: Object.keys(props), properties: Object.fromEntries(Object.entries(props).map(([k, t]) => [k, typeof t === "string" ? { type: t, ...(desc[k] ? { description: desc[k] } : {}) } : t])) });
@@ -831,6 +832,14 @@ ${loja.entregas ? `  16. Entrega: antes de falar a taxa, pergunte o bairro e a c
         input_schema: obj(
           { id_catalogo: "string", produto: "string", valor_atual: "number", valor_sugerido: "number", oferta_cliente: "number", cliente_ja_sabe_o_preco: "boolean", forma_pagamento: "string", resumo: "string" },
           { id_catalogo: "id do item no catálogo, ou vazio", produto: "Modelo, armazenamento, cor e condição", valor_atual: "Preço que o cliente já recebeu, em reais", valor_sugerido: "Quanto ficaria com o desconto que você sugere (um desconto pequeno, que feche a venda)", oferta_cliente: "Valor que o cliente ofereceu, em reais (0 se ele só pediu desconto sem dar valor)", cliente_ja_sabe_o_preco: "true se você já tinha passado o preço a ele nesta conversa", forma_pagamento: "Pix, cartão em Nx, etc., ou 'a combinar'", resumo: "Uma linha sobre o cliente e a negociação, para o dono" },
+        ),
+      },
+      {
+        name: "sugerir_reativacao", strict: true,
+        description: "O cliente deixou a decisão para outro dia (\"vou pensar e te falo amanhã\", \"segunda eu vejo\", \"recebo dia 10 e compro\", \"vou ver com minha esposa\", \"depois te chamo\"). Pede ao dono, pelo WhatsApp dele, para aprovar uma reativação nesse dia e hora; se ele aprovar, na hora a IA retoma a negociação. Use em silêncio, sem contar ao cliente.",
+        input_schema: obj(
+          { quando: "string", o_que_o_cliente_disse: "string", pergunta: "string" },
+          { quando: "Dia e hora sugeridos, horário de Brasília, AAAA-MM-DDTHH:MM: o dia que o cliente falou, em horário comercial (10:00 se ele não disse a hora). Se foi vago (\"vou pensar\"), 2 dias depois às 10:00", o_que_o_cliente_disse: "A frase do cliente, curta", pergunta: "O que a mensagem de reativação vai perguntar (ex.: se conseguiu falar com a esposa sobre o 14)" },
         ),
       },
       {
@@ -928,6 +937,26 @@ ${loja.entregas ? `  16. Entrega: antes de falar a taxa, pergunte o bairro e a c
         if (ent.nota?.trim()) { c.notas = `${c.notas ? `${c.notas}\n` : ""}${dataCurta(agoraISO())}: ${ent.nota.trim()}`; mudou.push("nota"); }
         salvar("contatos");
         return { ok: true, atualizado: mudou };
+      }
+      case "sugerir_reativacao": {
+        if (c.reativacaoAgendada) return { status: "ja_agendada", quando: dataHora(c.reativacaoAgendada.em), instrucao: "Já existe uma reativação agendada para este cliente. Responda o cliente normalmente." };
+        const pend = S.aprovacoes.find((a) => a.contatoId === contatoId && a.status === "pendente" && a.tipo === "reativacao");
+        if (pend) return { status: "pendente", codigo: pend.codigo, instrucao: "Já pedi ao dono. Responda o cliente normalmente." };
+        const m = String(ent.quando || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})/);
+        let em = m ? deBR(+m[1], +m[2], +m[3], +m[4], +m[5]) : null;
+        if (!em || isNaN(em) || em < new Date(Date.now() + 30 * 60e3)) { const d = partesBR(new Date(Date.now() + 2 * 864e5)); em = deBR(d.ano, d.mes, d.dia, 10, 0); }
+        S.seq.aprov = (S.seq.aprov || 0) + 1;
+        const a = {
+          id: uid("a"), tipo: "reativacao", codigo: `A${S.seq.aprov}`, contatoId, produto: c.interesse || "negociação", quando: paraLocal(em), quandoEm: em.toISOString(),
+          disse: cortar(ent.o_que_o_cliente_disse || "", 200), pergunta: cortar(ent.pergunta || "", 200), valor: 0, status: "pendente", criadaEm: agoraISO(),
+        };
+        S.aprovacoes.push(a);
+        const texto = `📅 *Reativação* #${a.codigo}\n\n👤 ${nomeCli(c)}${c.telefone ? ` (+${c.telefone})` : ""}\n📱 ${a.produto}${a.disse ? `\n💬 Cliente disse: "${a.disse}"` : ""}\n🕒 Sugestão: ${dataHora(a.quandoEm)}${a.pergunta ? `\n❓ Vou perguntar: ${a.pergunta}` : ""}\n\nAgendo? Responda *SIM*, *NÃO* ou *SIM 15* (outro horário no mesmo dia).`;
+        mensagemAoDono(texto, a.id);
+        evento(contatoId, `📅 IA pediu para agendar reativação em ${dataHora(a.quandoEm)} (#${a.codigo})`);
+        salvar("aprovacoes", "seq", "contatos");
+        notificar("Reativação para aprovar", `${nomeCli(c)}: ${dataHora(a.quandoEm)}`);
+        return { status: "pedido_ao_dono", codigo: a.codigo, instrucao: "Pedido enviado ao dono em silêncio. Responda o cliente normalmente, respeitando a decisão dele, sem pressionar e sem prometer que vai chamar (o dono ainda vai aprovar). Ex.: \"Tranquilo! Fica à vontade, qualquer dúvida me chama 👊\"." };
       }
       case "pedir_decisao_dono": {
         const respondida = jaConfirmado(contatoId).find((a) => chaveModelo(a.produto) === chaveModelo(ent.produto_pedido));
@@ -1401,6 +1430,29 @@ Escreva tudo em português do Brasil.`;
     if (noturno(agora)) return proprio === "manual" ? "manual" : "auto";
     return proprio || S.config.atendimento?.modoDia || "sugerir";
   }
+  /** O dono respondeu o pedido de reativação: SIM agenda (com outra hora, se ele disse: "sim 15", "sim 15h30"); NÃO descarta. */
+  function responderReativacao(id, decisao, texto = "") {
+    const a = S.aprovacoes.find((x) => x.id === id && x.tipo === "reativacao");
+    if (!a || a.status !== "pendente") return null;
+    a.respondidaEm = agoraISO();
+    a.comentario = String(texto || "");
+    if (decisao !== "aprovada") {
+      a.status = "recusada";
+      evento(a.contatoId, `📅 Você não quis a reativação #${a.codigo}.`);
+      salvar("aprovacoes", "contatos");
+      return a;
+    }
+    let quando = a.quando;
+    const h = String(texto || "").match(/\b([01]?\d|2[0-3])(?:\s*[:h]\s*(\d{2}))?\s*(?:h|hs|horas)?\b/i);
+    if (h) quando = `${String(a.quando).slice(0, 10)}T${String(+h[1]).padStart(2, "0")}:${h[2] || "00"}`;
+    const r = agendarReativacao(a.contatoId, quando, a.pergunta, "ia-aprovada");
+    if (r.erro) { a.respondidaEm = null; return { ...a, erro: r.erro }; }
+    a.status = "aprovada";
+    a.quandoFinal = c0(a.contatoId)?.reativacaoAgendada?.em || a.quandoEm;
+    salvar("aprovacoes");
+    return a;
+  }
+  const c0 = (id) => contato(id);
   /** Agenda (ou cancela, com quando vazio) uma reativação: na hora, a IA relê a conversa e pergunta sobre a negociação. */
   function agendarReativacao(contatoId, quando, instrucao = "", por = "dono") {
     const c = contato(contatoId);
@@ -1417,6 +1469,7 @@ Escreva tudo em português do Brasil.`;
     if (isNaN(em)) return { erro: "Não entendi a data e a hora." };
     if (em < new Date(Date.now() - 5 * 60e3)) return { erro: "Esse horário já passou." };
     c.reativacaoAgendada = { em: em.toISOString(), instrucao: cortar(String(instrucao || "").trim(), 300), por, pedidoEm: agoraISO() };
+    for (const a of S.aprovacoes) if (a.contatoId === c.id && a.tipo === "reativacao" && a.status === "pendente" && por !== "ia-aprovada") { a.status = "aprovada"; a.respondidaEm = agoraISO(); a.quandoFinal = em.toISOString(); salvar("aprovacoes"); }
     evento(c.id, `📅 Reativação agendada para ${dataHora(em.toISOString())}${instrucao ? ` (${cortar(instrucao, 80)})` : ""}`);
     salvar("contatos");
     return { ok: true, para: nomeCli(c), quando: dataHora(em.toISOString()) };
@@ -1448,6 +1501,7 @@ Escreva tudo em português do Brasil.`;
     const dias = (agora - new Date(ultCli.em)) / 864e5;
     if (ult.de === "cliente") return { situacao: "cliente-esperando", dias };
     if (c.fu?.pausado) return { situacao: "nenhum", dias, pausado: true };
+    if (c.reativacaoAgendada || S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente" && a.tipo === "reativacao")) return { situacao: "nenhum", dias, reativacao: true };
     if (S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) return { situacao: "aguardando-voce", dias };
     const etapas = etapasFollowup();
     if (!etapas.length || dias > etapas.at(-1) + 30) return { situacao: "nenhum", dias };
@@ -1879,7 +1933,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     }
     if (RE_INTERNO.test(texto)) problemas.push("escreveu um texto interno (explicação, o cliente em terceira pessoa) em vez de falar com o cliente; se não é para responder, escreva só [SEM RESPOSTA]");
     if (contatoId && RE_CONFIRMANDO.test(texto)) {
-      const pendente = S.aprovacoes.some((a) => a.contatoId === contatoId && a.status === "pendente" && a.tipo !== "desconto");
+      const pendente = S.aprovacoes.some((a) => a.contatoId === contatoId && a.status === "pendente" && a.tipo !== "desconto" && a.tipo !== "reativacao");
       const jaDisse = (S.conv[contatoId]?.mensagens || []).filter((m) => m.de === "ia").slice(-3).some((m) => RE_CONFIRMANDO.test(m.texto || ""));
       if (!pendente && jaConfirmado(contatoId).length) problemas.push("disse que vai confirmar, mas o dono já confirmou: afirme com segurança");
       else if (pendente && jaDisse) problemas.push("repetiu que está confirmando (já disse antes): fale de outra coisa útil ou só responda o que ele perguntou");
@@ -2000,6 +2054,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
   function aplicarAprovacao(id, decisao, valorFinal = null, comentario = "") {
     const a = S.aprovacoes.find((x) => x.id === id);
     if (!a || a.status !== "pendente") return null;
+    if (a.tipo === "reativacao") return responderReativacao(id, decisao, comentario);
     if (a.tipo === "decisao") return responderDecisao(id, comentario || (decisao === "aprovada" ? "pode seguir" : "não temos"));
     const c = contato(a.contatoId);
     a.status = decisao;
@@ -2073,6 +2128,13 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     const alvo = r.codigo ? pendentes.find((a) => a.codigo === r.codigo) : pendentes.length === 1 ? pendentes[0] : null;
     if (!pendentes.length) return { resposta: "Não há nenhuma aprovação ou decisão esperando resposta agora. 👍" };
     if (!alvo) return { resposta: r.codigo ? `Não achei o pedido ${r.codigo} entre os pendentes.` : `Tem ${pendentes.length} pedidos esperando: ${pendentes.map((a) => `#${a.codigo} (${a.tipo === "decisao" ? "decisão" : "aprovação"})`).join(", ")}. Responda com o código, ex.: *${pendentes[0].codigo} sim*.` };
+    if (alvo.tipo === "reativacao") {
+      if (!r.decisao) return { resposta: `Para a reativação #${alvo.codigo}, responda *SIM*, *NÃO* ou *SIM 15* (outro horário).` };
+      const a = responderReativacao(alvo.id, r.decisao, r.comentario);
+      if (a?.erro) return { resposta: `Não agendei #${alvo.codigo}: ${a.erro}` };
+      const nome = nomeCli(contato(alvo.contatoId));
+      return { aprovacao: a, resposta: r.decisao === "aprovada" ? `📅 #${alvo.codigo} agendado: ${dataHora(a.quandoFinal)}. Na hora a IA retoma com ${nome}.` : `👍 #${alvo.codigo}: sem reativação para ${nome}.` };
+    }
     if (alvo.tipo === "decisao") {
       const t = String(texto || "").replace(/#?\bA\d+\b/i, "").trim();
       if (!t) return { resposta: `Me diga o que fazer na decisão #${alvo.codigo} (${alvo.produto}).` };
@@ -2147,6 +2209,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
         const cod = String(ent.codigo || "").replace("#", "").toUpperCase();
         const a = S.aprovacoes.find((x) => x.status === "pendente" && x.codigo === cod);
         if (!a) return { erro: `O pedido ${cod} não está pendente.` };
+        if (a.tipo === "reativacao") { const x = responderReativacao(a.id, lerRespostaDono(ent.resposta).decisao || "aprovada", ent.resposta); return x?.erro ? { erro: x.erro } : { ok: true, pedido: cod, reativacao: x?.status, quando: x?.quandoFinal ? dataHora(x.quandoFinal) : null }; }
         if (a.tipo === "decisao") { responderDecisao(a.id, ent.resposta); if (!saida.seguir.includes(a.contatoId)) saida.seguir.push(a.contatoId); return { ok: true, pedido: cod, decisao: ent.resposta }; }
         const r = lerRespostaDono(ent.resposta);
         if (!r.decisao) return { erro: "Para aprovação, a resposta precisa ser sim, não ou sim com o valor." };
@@ -2293,7 +2356,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     const pendentes = S.aprovacoes.filter((a) => a.status === "pendente");
     if (pendentes.length && respostaCurta(t)) {
       const r = donoResponde(t);
-      if (r.aprovacao) (r.aprovacao.tipo === "desconto" ? saida.acionar : saida.seguir).push(r.aprovacao.contatoId);
+      if (r.aprovacao && r.aprovacao.tipo !== "reativacao") (r.aprovacao.tipo === "desconto" ? saida.acionar : saida.seguir).push(r.aprovacao.contatoId);
       saida.resposta = r.resposta;
       return saida;
     }
@@ -2307,6 +2370,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
 - Use só o que está no contexto e nas ferramentas. Não invente cliente, preço nem conversa.
 - Toda ordem que muda o CRM (cancelar venda, mudar fase, valor, nome, agenda, liberar IA...) só está feita depois que a ferramenta respondeu ok. Nunca diga que fez algo sem ter usado a ferramenta. Se não existe ferramenta para o que ele pediu, diga que não consegue fazer por aqui e que ele pode fazer no CRM.
 - "Cancela a venda do João" = cancelar_venda. Cancelar só um compromisso = cancelar_compromisso.
+- Pedido de reativação da IA (#A..): "sim" agenda no horário sugerido, "sim 15" agenda às 15h no mesmo dia, "não" descarta. Outro dia ("agenda pra terça 14h") = agendar_reativacao, que já resolve o pedido.
 - "Reative o João amanhã às 15h", "chama a Ana sexta 10h", "pergunta pro Pedro às 18h como ficou": agendar_reativacao com a data e a hora certas (use a data de hoje do contexto para entender "amanhã", "sexta"...). Sem hora dita, pergunte a hora. "Reative agora" = mandar_para_cliente.
 - Responda curto, como um braço direito de confiança no WhatsApp: diga em uma ou duas linhas o que você fez, ou responda a pergunta dele. Se não deu para fazer, diga por quê. Sem markdown além de *negrito*.`;
     const mensagens = [{ role: "user", content: [{ type: "text", text: `${contextoDono()}\n\n${historico ? `# Conversa recente com o dono\n${historico}\n\n` : ""}# Mensagem nova do dono\n${t}` }] }];
@@ -2374,6 +2438,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, agendarReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

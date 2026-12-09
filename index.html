@@ -1308,6 +1308,7 @@ async function atenderNoServidor(contatoId, { rascunho = false, enviar = false }
 function responderAprovacao(id, decisao, valorFinal = null, comentario = "") {
   const a = N.aplicarAprovacao(id, decisao, valorFinal, comentario);
   if (!a) return;
+  if (a.tipo === "reativacao") { if (a.erro) toast(a.erro, "erro"); else toast(a.status === "aprovada" ? `Reativação agendada: ${dataHora(a.quandoFinal)}.` : "Sem reativação para este cliente.", a.erro ? "erro" : "ok"); return atualizarTela(); }
   if (a.tipo === "desconto") rodarAgente(a.contatoId, { enviar: true }); // desconto: o cliente recebe a resposta na hora
   else seguirConversa(a.contatoId);
   atualizarTela();
@@ -1887,6 +1888,17 @@ TELAS.aprovacoes = () => {
         <input type="number" id="valor-${a.id}" data-manter placeholder="Outro valor (R$)" style="width:150px">
         <button class="btn" data-a="aprovar-valor" data-id="${a.id}">Liberar com este valor</button>
         <button class="btn perigo" data-a="recusar" data-id="${a.id}">Não dar desconto</button>
+        ${excluir(a)}
+      </div>` : ""}
+    </div>`;
+    if (a.tipo === "reativacao") return `<div class="cartao cartao-aprov ${a.status}">
+      ${topo("Reativação", "az", a.status === "pendente" ? "Decidir" : a.status === "aprovada" ? "Agendada" : "Não", a.status === "pendente" ? "am" : a.status === "aprovada" ? "vd" : "vm")}
+      ${meta([["Cliente", cli], ["Cliente disse", a.disse ? `"${esc(a.disse)}"` : ""], ["Quando", esc(dataHora(a.quandoFinal || a.quandoEm))], ["Vai perguntar", esc(a.pergunta || "")]])}
+      ${a.status === "pendente" ? `<div class="aprov-acoes">
+        <button class="btn ok" data-a="aprovar" data-id="${a.id}">${ICONES.check}Agendar</button>
+        <input type="datetime-local" id="quando-${a.id}" data-manter value="${esc(a.quando)}" style="width:auto">
+        <button class="btn" data-a="reativ-horario" data-id="${a.id}">Agendar neste horário</button>
+        <button class="btn perigo" data-a="recusar" data-id="${a.id}">Não</button>
         ${excluir(a)}
       </div>` : ""}
     </div>`;
@@ -2559,6 +2571,15 @@ ACOES["fu-pausar"] = (el) => {
   c.fu.pausado = !c.fu.pausado;
   salvar("contatos"); render();
   toast(c.fu.pausado ? `Follow-up pausado para ${nomeCli(c)}.` : `Follow-up retomado para ${nomeCli(c)}.`);
+};
+ACOES["reativ-horario"] = (el) => {
+  const a = S.aprovacoes.find((x) => x.id === el.dataset.id);
+  const v = document.getElementById(`quando-${el.dataset.id}`)?.value;
+  if (!a || !v) return toast("Escolha o dia e a hora.", "erro");
+  const r = N.agendarReativacao(a.contatoId, v, a.pergunta, "crm");
+  if (r.erro) return toast(r.erro, "erro");
+  toast(`Reativação agendada: ${r.quando}.`, "ok");
+  render();
 };
 ACOES["agendar-reativacao"] = (el) => {
   const c = contato(el.dataset.id);
