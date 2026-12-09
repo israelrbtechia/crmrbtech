@@ -305,7 +305,9 @@ export const CONFIG_PADRAO = {
   // Inspetor de vendas: lê as últimas conversas e sugere melhorias para a IA.
   inspetor: { auto: false, conversas: 3, modelo: "claude-opus-5-5", ultimaEm: null },
   // Lead de anúncio: chega com mensagem pronta; a IA qualifica em vez de responder ao pé da letra.
-  anuncio: { ativo: true, semMenu: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
+  anuncio: { ativo: true, semMenu: true, detectarIA: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
+  // Releitura: a cada X horas a IA relê as últimas conversas e realoca os contatos no CRM.
+  releitura: { ativo: true, horas: 2, conversas: 20, ultimaEm: null, resumo: "" },
   // Ação do dia: oferta real que o dono define (painel ou WhatsApp). É a única urgência que a IA pode usar.
   acao: { texto: "", validaAte: "" },
   // Taxas da maquininha por número de parcelas (%), editáveis no CRM. Vazio = usa as do site.
@@ -1537,6 +1539,96 @@ culpa_nossa: true quando a loja deixou escapar (não respondeu, demorou, não pa
     return saida;
   }
 
+
+  // ---------------------------------------------------------------- releitura: a IA realoca os contatos
+  const PISTAS_ANUNCIO = `Sinais de que veio de tráfego pago (anúncio no Instagram, Facebook, Marketplace, TikTok ou Google), mesmo sem mensagem pronta: fala em "anúncio", "post", "story", "vídeo", "vi no insta/face"; pergunta direto por um aparelho e preço como quem viu uma oferta ("esse 13 ainda tem?", "quanto tá o 14?", "valor?", "ainda disponível?", "tem esse?"); cita uma promoção ou um preço que a loja anunciou; manda print ou link de anúncio; número novo que já chega querendo comprar um aparelho específico, sem dizer que é cliente, conhecido ou indicação.
+Sinais de que NÃO veio de anúncio: já é cliente ("comprei aí", "sou cliente"), indicação ("fulano me passou teu número"), conhecido do dono, assunto pessoal, fornecedor, ou quem só quer conserto e já conhece a loja.`;
+  const SCHEMA_ORIGEM = { type: "object", additionalProperties: false, required: ["anuncio", "motivo"], properties: { anuncio: { type: "boolean" }, motivo: { type: "string" } } };
+  function marcarAnuncioIA(c, motivo) {
+    c.origemLead = "anuncio";
+    c.anuncio = { ...(c.anuncio || {}), em: agoraISO(), ia: cortar(motivo || "", 160) };
+    if (!String(c.tags || "").includes("anúncio")) c.tags = c.tags ? `${c.tags}, anúncio` : "anúncio";
+    evento(c.id, `📣 Lead de anúncio (a IA percebeu pela conversa${motivo ? `: ${cortar(motivo, 120)}` : ""})`);
+    salvar("contatos");
+  }
+  /** Cliente novo sem mensagem pronta de anúncio: a IA lê o começo da conversa e diz se veio de tráfego pago. */
+  async function origemPorIA(contatoId) {
+    const c = contato(contatoId);
+    if (!c || c.origemLead === "anuncio" || S.config.anuncio?.detectarIA === false) return false;
+    const msgs = mensagensReais(contatoId).slice(0, 8);
+    if (!msgs.some((m) => m.de === "cliente")) return false;
+    const r = await chamar({
+      system: `Você descobre se um contato de WhatsApp da ${S.config.marca.nome} (loja de iPhones e celulares) chegou por tráfego pago.\n${PISTAS_ANUNCIO}\nResponda anuncio=true quando os sinais indicarem anúncio. motivo: uma frase curta.`,
+      messages: [{ role: "user", content: msgs.map((m) => `${m.de === "cliente" ? "CLIENTE" : "LOJA"}: ${cortar(m.texto || "", 300)}`).join("\n") }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_ORIGEM } },
+    });
+    if (r.stop_reason !== "end_turn") return false;
+    let d;
+    try { d = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join("")); } catch { return false; }
+    if (!d.anuncio) return false;
+    marcarAnuncioIA(c, d.motivo);
+    return true;
+  }
+  const SCHEMA_RELEITURA = {
+    type: "object", additionalProperties: false, required: ["itens"],
+    properties: { itens: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "categoria", "estagio", "temperatura", "origem", "interesse", "valor", "proximo_passo", "motivo"], properties: {
+      id: { type: "string" }, categoria: { type: "string", enum: Object.keys(CATEGORIAS) }, estagio: { type: "string", enum: ESTAGIOS.map((e) => e[0]) },
+      temperatura: { type: "string", enum: ["quente", "morno", "frio", ""] }, origem: { type: "string", enum: ["anuncio", "organico", "indicacao", "cliente_antigo", "nao_sei"] },
+      interesse: { type: "string" }, valor: { type: "number" }, proximo_passo: { type: "string" }, motivo: { type: "string" },
+    } } } },
+  };
+  const PROMPT_RELEITURA = () => `Você é o gerente comercial da ${S.config.marca.nome}, loja de iPhones e celulares. Releia cada conversa de WhatsApp e diga onde o contato deve estar no CRM agora.
+- categoria: compra (quer comprar aparelho ou acessório), troca (quer vender o próprio usado ou dar na troca), assistencia (conserto, orçamento, tela, bateria), posvenda (já comprou e fala de entrega, garantia, uso), fornecedor (oferece algo PARA a loja comprar ou contratar), pessoal (amigos, família), outro.
+- estagio: novo (ainda não foi atendido de verdade), atendimento (conversando ou negociando), aprovacao (a loja está confirmando estoque ou preço antes de fechar), agendado (retirada, entrega ou visita marcada), fechado (comprou: confirmou a compra, pagou ou recebeu recibo), posvenda (já comprou e fala de uso ou garantia), perdido (disse que não quer, comprou em outro lugar, ou sumiu depois de várias tentativas).
+- temperatura: quente (quer comprar logo, negocia preço, pagamento, retirada), morno (interessado sem pressa), frio (curiosidade, sumiu), "" quando não é compra.
+- origem: anuncio, organico, indicacao, cliente_antigo ou nao_sei.
+${PISTAS_ANUNCIO}
+- interesse: o aparelho ou serviço, curto. valor: o valor da negociação em reais (0 se não houve). proximo_passo: curto.
+- motivo: uma frase curta do porquê.
+Não invente: se a conversa não mostra algo, mantenha o que está no cartão.`;
+  /** A IA relê as conversas e realoca etiqueta, fase, temperatura, origem, interesse, valor e próximo passo. Devolve o que mudou. */
+  async function relerConversas(ids) {
+    const lista = ids.map(contato).filter((c) => c && mensagensReais(c.id).some((m) => m.de === "cliente"));
+    const mudancas = [];
+    for (let i = 0; i < lista.length; i += 10) {
+      const lote = lista.slice(i, i + 10);
+      const texto = lote.map((c) => `## id ${c.id} · ${nomeCli(c)}\nCartão agora: etiqueta ${c.categoria || "-"} · fase ${c.estagio} · temperatura ${c.temperatura || "-"} · origem ${c.origemLead || "-"} · interesse ${c.interesse || "-"} · valor ${Number(c.valor) || 0}\n${mensagensReais(c.id).slice(-20).map((m) => `[${dataHora(m.em)}] ${{ cliente: "CLIENTE", ia: "LOJA (IA)", dono: "LOJA (dono)" }[m.de] || m.de}: ${cortar(m.texto || "", 300)}`).join("\n")}`).join("\n\n");
+      const r = await chamar({ system: PROMPT_RELEITURA(), messages: [{ role: "user", content: texto }], output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_RELEITURA } } });
+      if (r.stop_reason !== "end_turn") continue;
+      let dados;
+      try { dados = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join("")); } catch { continue; }
+      for (const d of dados.itens || []) {
+        const c = lote.find((x) => x.id === d.id);
+        if (!c) continue;
+        const feitas = [];
+        if (CATEGORIAS[d.categoria] && !c.categoriaManual && d.categoria !== c.categoria) {
+          c.categoria = d.categoria; c.categoriaMotivo = cortar(d.motivo || "", 160); c.categoriaEm = agoraISO(); c.categoriaMsgs = mensagensReais(c.id).length;
+          feitas.push(`etiqueta ${CATEGORIAS[d.categoria]}`);
+        }
+        // Fase: o dono manda (o que ele mexeu nas últimas 24 h fica); fechado só com prova; venda fechada não reabre.
+        const ultDono = [...(c.historico || [])].reverse().find((h) => h.por === "voce");
+        const donoMexeu = ultDono && Date.now() - new Date(ultDono.em) < 24 * 3600e3;
+        let est = d.estagio;
+        if (est === "fechado" && c.estagio !== "fechado" && !dataDaCompra(c)) est = null;
+        if (["fechado", "posvenda"].includes(c.estagio) && !["fechado", "posvenda"].includes(est)) est = null;
+        if (est === "aprovacao" && !S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) est = c.estagio === "novo" ? "atendimento" : null;
+        if (est && NOME_ESTAGIO[est] && est !== c.estagio && !donoMexeu) { mudarEstagio(c, est, "ia"); feitas.push(`fase ${NOME_ESTAGIO[est]}`); }
+        if (TEMPERATURAS[d.temperatura] && d.temperatura !== c.temperatura) { c.temperatura = d.temperatura; feitas.push(`temperatura ${d.temperatura}`); }
+        if (d.origem === "anuncio" && c.origemLead !== "anuncio" && S.config.anuncio?.detectarIA !== false) { marcarAnuncioIA(c, d.motivo); feitas.push("origem anúncio"); }
+        if (d.interesse && !c.interesse) c.interesse = cortar(d.interesse, 80);
+        if (Number(d.valor) > 0 && !Number(c.valor)) c.valor = Number(d.valor);
+        if (d.proximo_passo && !/esperando o dono/i.test(c.proximoPasso || "")) c.proximoPasso = cortar(d.proximo_passo, 120);
+        c.relidoEm = agoraISO();
+        if (feitas.length) {
+          evento(c.id, `🔄 Releitura da IA: ${feitas.join(", ")}${d.motivo ? ` (${cortar(d.motivo, 100)})` : ""}`);
+          mudancas.push({ id: c.id, nome: nomeCli(c), feitas });
+        }
+      }
+      salvar("contatos");
+    }
+    return mudancas;
+  }
+
   // ---------------------------------------------------------------- etiquetas de contexto
   const PROMPT_ETIQUETAS = () => `Você classifica conversas de WhatsApp da ${S.config.marca.nome}${S.config.marca.complemento ? ` ${S.config.marca.complemento}` : ""}, uma loja que vende iPhones e celulares (novos e seminovos), acessórios, e faz assistência técnica. Para cada conversa, escolha UMA categoria pelo contexto:
 - compra: a pessoa quer comprar um aparelho ou acessório da loja (pergunta preço, modelo, estoque, forma de pagamento).
@@ -2221,6 +2313,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

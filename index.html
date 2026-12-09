@@ -1974,7 +1974,7 @@ function painelInspetor() {
 // ---------------------------------------------------------------- Configurações
 const ABAS_CONFIG = [
   ["loja", "🏪", "Loja e marca", ["Marca", "Loja", "Taxas do cartão", "Dono"]],
-  ["ia", "🤖", "IA e atendimento", ["Inteligência artificial"]],
+  ["ia", "🤖", "IA e atendimento", ["Inteligência artificial", "Releitura automática"]],
   ["whatsapp", "💬", "WhatsApp", ["WhatsApp", "Saudação com menu", "Leads de anúncio"]],
   ["voz", "🎙️", "Voz e áudio", ["Voz e áudio"]],
   ["site", "🌐", "Site e agenda", ["Site da loja", "Google Agenda"]],
@@ -2067,6 +2067,15 @@ function configSecoes() {
     <li>Em <b>Credenciais &gt; Criar credenciais &gt; ID do cliente OAuth</b>, tipo <b>Aplicativo da Web</b>.</li>
     <li>Em <b>Origens JavaScript autorizadas</b>, adicione ${origem ? `<b>${esc(origem)}</b>` : "o endereço de onde você abre o app (ex.: <b>http://localhost:8080</b>)"}. O Google não aceita o arquivo aberto direto com dois cliques: abra o app por um endereço http.</li>
     <li>Copie o Client ID e cadastre na Vercel como <b>GOOGLE_CLIENT_ID</b>.</li></ol></details></div>
+
+  <h2>Releitura automática</h2>
+  <div class="cartao"><div class="form">
+    <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="c-releitura-ativo" ${S.config.releitura?.ativo !== false ? "checked" : ""}> <b>A IA relê as últimas conversas e realoca os contatos</b> <small class="suave">(etiqueta, fase do funil, temperatura, origem, interesse e próximo passo)</small></label>
+    <label class="campo"><span>A cada <small>(horas)</small></span><input type="number" id="c-releitura-horas" min="1" max="24" value="${esc(S.config.releitura?.horas || 2)}"></label>
+    <label class="campo"><span>Quantas conversas <small>(as mais recentes)</small></span><input type="number" id="c-releitura-conversas" min="5" max="50" value="${esc(S.config.releitura?.conversas || 20)}"></label>
+    <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="c-anuncio-detectarIA" ${S.config.anuncio?.detectarIA !== false ? "checked" : ""}> <b>Descobrir lead de tráfego pago pela conversa</b> <small class="suave">(mesmo sem mensagem pronta: "vi no insta", "esse 13 ainda tem?", preço da promoção...). Cliente novo que a IA percebe que veio de anúncio já é atendido por ela.</small></label>
+  </div>
+  <div class="linha" style="margin-top:10px"><button class="btn" data-a="reler-agora">Reler agora</button><span class="suave peq">${S.config.releitura?.ultimaEm ? `Última: ${quandoRelativo(S.config.releitura.ultimaEm)} · ${esc(S.config.releitura.resumo || "")}` : "Ainda não rodou."} Roda sozinha no servidor (depois das mensagens que chegam e nas rotinas).</span></div></div>
 
   <h2>Voz e áudio</h2>
   <div class="cartao">
@@ -2476,6 +2485,19 @@ ACOES["taxas-somar"] = () => {
   if (!mais) return;
   for (const el of $$("[data-taxa]")) if (el.value.trim() !== "") el.value = (Math.round((Number(el.value) + mais) * 100) / 100).toFixed(2);
   toast(`Somei ${String(mais).replace(".", ",")} ponto(s) a cada parcela. Confira e toque em Salvar configurações.`, "ok");
+};
+ACOES["reler-agora"] = async (el) => {
+  if (!iaPronta()) return toast(avisoIa(), "erro");
+  const n = Number(S.config.releitura?.conversas) || 20;
+  const ids = [...S.contatos].sort((a, b) => String(b.atualizadoEm || "").localeCompare(String(a.atualizadoEm || ""))).slice(0, n).map((c) => c.id);
+  el.disabled = true; el.textContent = `Relendo ${ids.length} conversa(s)…`;
+  try {
+    const mud = await N.relerConversas(ids);
+    S.config.releitura = { ...(S.config.releitura || {}), ultimaEm: agoraISO(), resumo: `${ids.length} conversa(s) relida(s), ${mud.length} contato(s) realocado(s)` };
+    salvar("config");
+    toast(mud.length ? `${mud.length} contato(s) realocado(s): ${mud.slice(0, 3).map((m) => `${m.nome} (${m.feitas.join(", ")})`).join("; ")}${mud.length > 3 ? "…" : ""}` : "Tudo no lugar certo: nenhum contato precisou mudar.", "ok");
+  } catch (e) { toast(e.message, "erro"); }
+  render();
 };
 ACOES["fu-regras"] = () => {
   const f = S.config.followup;
