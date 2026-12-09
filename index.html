@@ -2524,6 +2524,13 @@ async function enviarRepescagem() {
   const oferta = S.config.repescagem?.oferta || "";
   const itens = r.itens.filter((it) => r.marcados.has(it.id));
   repescagem = null; fecharModal();
+  const abre = foraDoHorarioFU();
+  if (abre) {
+    // de noite não sai mensagem de venda: fica agendado para a abertura
+    for (const it of itens) N.agendarReativacao(it.id, paraLocal(abre), `reativar cliente quente que não fechou (${it.motivo || "esfriou"})${oferta ? `; oportunidade exclusiva: ${oferta}` : ""}`, "crm");
+    toast(`Fora do horário de follow-up: ${itens.length} reativação(ões) agendada(s) para ${quandoRelativo(abre)}.`, "ok");
+    return atualizarTela();
+  }
   toast(`Reativando ${itens.length} cliente(s)… pode seguir usando o CRM.`);
   let ok = 0;
   for (const it of itens) {
@@ -2547,6 +2554,12 @@ ACOES["fu-agora"] = async (el) => {
     if (e.situacao === "cliente-esperando") return toast("O cliente está esperando resposta: responda a conversa em vez de fazer follow-up.", "erro");
     if (e.situacao === "aguardando-voce") return toast("Essa negociação está esperando a sua aprovação.", "erro");
     if (!["devido", "agendado"].includes(e.situacao)) return toast("Este cliente não está na sequência de follow-up agora.", "erro");
+    const abre = foraDoHorarioFU();
+    if (abre) {
+      N.agendarReativacao(c.id, paraLocal(abre), "retomar a conversa: follow-up curto, sem repetir o que a loja já mandou", "crm");
+      toast(`Fora do horário de follow-up: agendado para ${quandoRelativo(abre)}.`, "ok");
+      return atualizarTela();
+    }
     toast(`A IA está relendo a conversa de ${nomeCli(c)} e escrevendo o follow-up…`);
     const fu = N.prepararCampanha({ id: c.id, tipo: "followup", etapa: e.n + 1, total: e.total, dias: Math.floor(e.dias), ref: e.ref });
     const ok = await rodarAgente(c.id, { enviar: true, extra: { followup: e.n + 1 } });
@@ -2588,17 +2601,29 @@ function conversasDeOntem() {
   }
   return lista;
 }
+/** Fora do horário de follow-up (ex.: 20h às 9h): devolve quando abre; dentro, null. */
+function foraDoHorarioFU() {
+  const abre = naJanela(new Date());
+  return abre - Date.now() > 60e3 ? abre : null;
+}
 ACOES["fu-rodada-ontem"] = () => {
   if (!iaPronta()) return toast(avisoIa(), "erro");
   const lista = conversasDeOntem();
+  const abre = foraDoHorarioFU();
   if (!lista.length) return toast("Nenhuma conversa de ontem para retomar: quem conversou ontem já fechou, já recebeu follow-up ou está fora da regra.", "ok");
-  abrirModal(`Rodada de follow-up · conversas de ontem (${lista.length})`, `<p class="suave peq" style="margin-top:0">A IA relê cada conversa, entende onde a negociação parou e manda o follow-up agora. Quem ficou sem resposta nossa recebe primeiro um pedido de desculpa pela demora.</p>
+  abrirModal(`Rodada de follow-up · conversas de ontem (${lista.length})`, `<p class="suave peq" style="margin-top:0">A IA relê cada conversa, entende onde a negociação parou e manda o follow-up${abre ? "" : " agora"}. Quem ficou sem resposta nossa recebe primeiro um pedido de desculpa pela demora.</p>
+    ${abre ? `<p class="aviso" style="margin:0 0 10px">Agora é fora do horário de follow-up (das ${S.config.followup.horaInicio}h às ${S.config.followup.horaFim}h): mensagem de venda de noite pega mal. As mensagens ficam agendadas para <b>${esc(quandoRelativo(abre))}</b>.</p>` : ""}
     <div class="lista">${lista.map((x) => `<label class="item" style="cursor:pointer"><input type="checkbox" class="rod-ontem" value="${x.c.id}" checked><div class="espaco"><b>${esc(nomeCli(x.c))}</b><div class="suave peq">${esc(x.c.interesse || "")}${x.c.resumo ? ` · ${esc(x.c.resumo)}` : ""}</div></div><span class="etq ${x.tipo === "repescagem" ? "vm" : "am"}">${x.tipo === "repescagem" ? "ficou sem resposta nossa" : "parou de responder"}</span></label>`).join("")}</div>`,
-  [{ texto: "Cancelar", acao: fecharModal }, { texto: "Mandar follow-ups", classe: "prim", acao: async () => {
+  [{ texto: "Cancelar", acao: fecharModal }, { texto: abre ? "Agendar follow-ups" : "Mandar follow-ups", classe: "prim", acao: async () => {
     const marcados = new Set($$(".rod-ontem").filter((x) => x.checked).map((x) => x.value));
     const itens = lista.filter((x) => marcados.has(x.c.id));
     fecharModal();
     if (!itens.length) return;
+    if (abre) {
+      for (const x of itens) N.agendarReativacao(x.c.id, paraLocal(abre), x.tipo === "repescagem" ? "a última mensagem dele ficou sem resposta nossa: peça desculpa pela demora e responda o que ele perguntou" : "retomar a conversa de ontem: follow-up curto, sem repetir o que a loja já mandou", "crm");
+      toast(`${itens.length} follow-up(s) agendado(s) para ${quandoRelativo(abre)}.`, "ok");
+      return atualizarTela();
+    }
     toast(`Mandando ${itens.length} follow-up(s)… pode seguir usando o CRM.`);
     let ok = 0;
     for (const x of itens) {
