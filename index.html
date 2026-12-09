@@ -1850,8 +1850,8 @@ TELAS.followup = () => {
   const coluna = (titulo, sub, itens, vazio) => `<div class="coluna fu-col"><h3><span>${titulo}</span><span class="suave">${itens.length}</span></h3><p class="suave peq" style="margin:0 4px 4px">${sub}</p>${itens.length ? itens.join("") : `<div class="suave peq" style="text-align:center;padding:12px 0">${vazio}</div>`}</div>`;
   const porEtapa = etapas.map((d, i) => lista.filter((x) => ["devido", "agendado"].includes(x.e.situacao) && x.e.n === i).sort((a, b) => (a.e.devido || 0) - (b.e.devido || 0)));
   return `${cab("Follow-up", `A IA relê a conversa, entende em que ponto a negociação parou e retoma do ponto certo: ${etapas.map(NOME_ETAPA).join(", ")} sem o cliente responder.`,
-    `<span class="pill"><span class="ponto ${f.agente !== false ? "ok" : "alerta"}"></span>${f.agente !== false ? `Agente ligado · rodadas ${esc(f.horarios || "10:00, 14:00, 18:00")}` : "Agente desligado"}</span>
-     <button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button>`)}
+    `<span class="pill"><span class="ponto ${f.agente !== false ? "ok" : "alerta"}"></span>${f.agente !== false ? `Automático ligado · envia sozinho às ${esc(f.horarios || "10:00, 14:00, 18:00")}` : "Automático desligado"}</span>
+     <button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button><button class="btn prim" data-a="fu-rodada-ontem" title="A IA relê as conversas de ontem que não fecharam e manda o follow-up agora">${ICONES.atualizar}Rodada de ontem</button>`)}
   <div class="grade kpis">
     ${kpi("relogio", "Para enviar agora", devidos.length, "saem na próxima rodada", { destaque: devidos.length })}
     ${kpi("agenda", "Próximos 7 dias", agendados.length, "já programados")}
@@ -2572,6 +2572,46 @@ ACOES["fu-pausar"] = (el) => {
   salvar("contatos"); render();
   toast(c.fu.pausado ? `Follow-up pausado para ${nomeCli(c)}.` : `Follow-up retomado para ${nomeCli(c)}.`);
 };
+
+/** Conversas de ontem que não fecharam: quem ficou sem resposta nossa e quem parou de responder. */
+function conversasDeOntem() {
+  const ontem = dataLocalISO(new Date(Date.now() - 864e5));
+  const lista = [];
+  for (const c of S.contatos) {
+    const msgs = (S.conv[c.id]?.mensagens || []).filter((m) => m.de !== "evento");
+    const ult = msgs.at(-1);
+    if (!ult || ult.historico || dataLocalISO(new Date(ult.em)) !== ontem) continue; // a conversa parou ontem (hoje não falou)
+    if (!msgs.some((m) => m.de === "cliente" && dataLocalISO(new Date(m.em)) === ontem)) continue;
+    const e = N.estadoCadencia(c);
+    if (e.situacao === "cliente-esperando") lista.push({ c, tipo: "repescagem", situacao: "sem_resposta", dias: 1 });
+    else if (["devido", "agendado"].includes(e.situacao) && e.n === 0) lista.push({ c, tipo: "followup", etapa: 1, total: e.total, dias: Math.max(1, Math.floor(e.dias)), ref: e.ref });
+  }
+  return lista;
+}
+ACOES["fu-rodada-ontem"] = () => {
+  if (!iaPronta()) return toast(avisoIa(), "erro");
+  const lista = conversasDeOntem();
+  if (!lista.length) return toast("Nenhuma conversa de ontem para retomar: quem conversou ontem já fechou, já recebeu follow-up ou está fora da regra.", "ok");
+  abrirModal(`Rodada de follow-up · conversas de ontem (${lista.length})`, `<p class="suave peq" style="margin-top:0">A IA relê cada conversa, entende onde a negociação parou e manda o follow-up agora. Quem ficou sem resposta nossa recebe primeiro um pedido de desculpa pela demora.</p>
+    <div class="lista">${lista.map((x) => `<label class="item" style="cursor:pointer"><input type="checkbox" class="rod-ontem" value="${x.c.id}" checked><div class="espaco"><b>${esc(nomeCli(x.c))}</b><div class="suave peq">${esc(x.c.interesse || "")}${x.c.resumo ? ` · ${esc(x.c.resumo)}` : ""}</div></div><span class="etq ${x.tipo === "repescagem" ? "vm" : "am"}">${x.tipo === "repescagem" ? "ficou sem resposta nossa" : "parou de responder"}</span></label>`).join("")}</div>`,
+  [{ texto: "Cancelar", acao: fecharModal }, { texto: "Mandar follow-ups", classe: "prim", acao: async () => {
+    const marcados = new Set($$(".rod-ontem").filter((x) => x.checked).map((x) => x.value));
+    const itens = lista.filter((x) => marcados.has(x.c.id));
+    fecharModal();
+    if (!itens.length) return;
+    toast(`Mandando ${itens.length} follow-up(s)… pode seguir usando o CRM.`);
+    let ok = 0;
+    for (const x of itens) {
+      const fu = N.prepararCampanha({ id: x.c.id, tipo: x.tipo, etapa: x.etapa, total: x.total, dias: x.dias, ref: x.ref, situacao: x.situacao });
+      if (await rodarAgente(x.c.id, { enviar: true, extra: { followup: x.tipo === "followup" ? 1 : "rodada de ontem" } })) ok++;
+      else fu.desfazer();
+      await pausa(800);
+    }
+    registrar(`Rodada de follow-up das conversas de ontem: ${ok} de ${itens.length} enviado(s).`);
+    toast(`${ok} de ${itens.length} follow-up(s) enviado(s).`, ok ? "ok" : "erro");
+    atualizarTela();
+  } }]);
+};
 ACOES["reativ-horario"] = (el) => {
   const a = S.aprovacoes.find((x) => x.id === el.dataset.id);
   const v = document.getElementById(`quando-${el.dataset.id}`)?.value;
@@ -2642,7 +2682,7 @@ ACOES["fu-regras"] = () => {
       <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-domingo" ${f.domingo ? "checked" : ""}> Enviar também aos domingos</label>
       <label class="campo largo"><span>Como a IA deve fazer o follow-up</span><textarea id="fu-instr" rows="4">${esc(f.instrucoes)}</textarea></label>
     </div>
-    <p class="aviso info" style="margin-top:12px">Quem envia: nas conversas em "🤖 IA responde sozinha", a IA manda direto. Em "✍️ IA sugere", a mensagem fica como sugestão para você aprovar. Em "🙋 Só eu respondo", nada é feito sozinho: o cartão mostra que o follow-up está na hora e você aperta ⏰.</p>
+    <p class="aviso info" style="margin-top:12px">Quem envia: com o agente de follow-up ligado, as mensagens saem sozinhas, como em "IA responde sozinha" (mesmo de dia, no modo "IA sugere"). Ficam de fora só as conversas em "Só eu respondo" e os clientes fora da regra da IA. As reativações que a IA sugere quando o cliente deixa para outro dia só saem depois que você aprova.</p>
     <p class="aviso" style="margin-top:8px">Os follow-ups saem enquanto este app estiver aberto em algum navegador. No WhatsApp oficial, depois de 24 h sem o cliente falar, só dá para mandar mensagem com modelo aprovado pela Meta; quando o WhatsApp de verdade for ligado, os follow-ups vão usar esses modelos.</p>`,
   [{ texto: "Cancelar", acao: fecharModal }, { texto: "Salvar regras", classe: "prim", acao: () => {
     const dias = $("#fu-dias").value.trim();
