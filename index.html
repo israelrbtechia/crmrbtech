@@ -107,6 +107,16 @@ body.bloqueado .lateral { display: none; }
 .kpi b { display: block; font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
 .kpi span { color: var(--suave); font-size: .85rem; }
 .kpi.destaque { border-color: var(--marca); }
+.funil.fu-quadro { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; }
+.fu-col { min-height: 160px; }
+.item.fu-item { display: block; background: var(--sup); padding: 12px; }
+.fu-item .fu-nome { display: flex; align-items: baseline; gap: 8px; }
+.fu-item .fu-nome b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-linha { margin-top: 2px; }
+.fu-parou { margin-top: 6px; font-size: .8rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fu-acoes { display: flex; gap: 6px; align-items: center; margin-top: 10px; flex-wrap: nowrap; }
+.fu-status { margin-top: 8px; }
+.fu-acoes .espaco { flex: 1; }
 .taxas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .taxas-grade .campo span { font-weight: 600; color: var(--texto); }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
@@ -1457,9 +1467,12 @@ const ICONES = {
   mic: svgIcone('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   clipe: svgIcone('<path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7.5"/>'),
   parar: svgIcone('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  pausa: svgIcone('<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'),
+  play: svgIcone('<path d="M8 5.5v13l10-6.5z"/>'),
   cadeado: svgIcone('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
   aberto: svgIcone('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'),
 };
+ICONES.followup = ICONES.relogio;
 const IC = ICONES;
 /** Cabeçalho padrão das telas: título, explicação curta e ações à direita. */
 const cab = (titulo, sub = "", acoes = "") => `<header class="pg-cab"><div class="tit"><h1>${titulo}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${acoes ? `<div class="pg-acoes">${acoes}</div>` : ""}</header>`;
@@ -1476,13 +1489,14 @@ document.addEventListener("click", (ev) => {
   for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(ev.target) || ev.target.closest("button.mi")) d.open = false;
 });
 const NAV = [
-  ["painel", "📊", "Painel", "Painel"], ["conversas", "💬", "Conversas", "Conversas"], ["funil", "🧲", "Funil de clientes", "Funil"], ["aprovacoes", "🔔", "Aprovações", "Aprovações"],
+  ["painel", "📊", "Painel", "Painel"], ["conversas", "💬", "Conversas", "Conversas"], ["funil", "🧲", "Funil de clientes", "Funil"], ["followup", "⏰", "Follow-up", "Follow-up"], ["aprovacoes", "🔔", "Aprovações", "Aprovações"],
   ["agenda", "📅", "Agenda", "Agenda"], ["catalogo", "📱", "Catálogo", "Catálogo"], ["ia", "🧠", "Cérebro da IA", "IA"], ["config", "⚙️", "Configurações", "Config"],
 ];
 function contadores() {
   return {
     conversas: S.contatos.reduce((n, c) => n + (c.naoLidas || 0) + (S.conv[c.id]?.rascunho ? 1 : 0), 0),
     aprovacoes: S.aprovacoes.filter((a) => a.status === "pendente").length,
+    followup: S.config.followup.agente !== false ? S.contatos.filter((c) => N.estadoCadencia(c).situacao === "devido").length : 0,
   };
 }
 function renderNav() {
@@ -1533,7 +1547,7 @@ function atualizarTela() {
   if (pedidoTela) return;
   pedidoTela = requestAnimationFrame(() => {
     pedidoTela = null;
-    if (["painel", "conversas", "funil", "aprovacoes", "agenda"].includes(rota.vista)) render();
+    if (["painel", "conversas", "funil", "followup", "aprovacoes", "agenda"].includes(rota.vista)) render();
     else renderNav();
   });
 }
@@ -1588,7 +1602,7 @@ TELAS.painel = () => {
   const h = Number(horaLocal(new Date()).slice(0, 2));
   const saud = h >= 5 && h < 12 ? "Bom dia" : h >= 12 && h < 18 ? "Boa tarde" : "Boa noite";
   const emAberto = compradores.filter((c) => !["fechado", "perdido", "posvenda"].includes(c.estagio)).reduce((t, c) => t + (Number(c.valor) || 0), 0);
-  const fuHoje = compradores.filter((c) => { const e = estadoFollowup(c); return e.situacao === "devido" || (e.situacao === "agendado" && e.devido <= hojeFim); }).length;
+  const fuHoje = compradores.filter((c) => { const e = estadoFU(c); return e.situacao === "devido" || (e.situacao === "agendado" && e.devido <= hojeFim); }).length;
   const motivo = (c) => c.precisaDono ? [esc(c.precisaDono), `<span class="etq vm">Chamou você</span>`]
     : S.conv[c.id]?.rascunho ? ["Resposta da IA esperando revisão", `<span class="etq az">Revisar</span>`]
     : [`${c.naoLidas} mensagem(ns) nova(s)`, `<span class="nl">${c.naoLidas}</span>`];
@@ -1756,7 +1770,7 @@ function cartaoFunil(c, e) {
 TELAS.funil = () => {
   const compradores = S.contatos.filter(ehComprador);
   const agora = new Date();
-  const estados = Object.fromEntries(compradores.map((c) => [c.id, estadoFollowup(c, agora)]));
+  const estados = Object.fromEntries(compradores.map((c) => [c.id, estadoFU(c, agora)]));
   const fimHoje = new Date(); fimHoje.setHours(23, 59, 59, 999);
   const fuHoje = compradores.filter((c) => { const e = estados[c.id]; return e.situacao === "devido" || (e.situacao === "agendado" && e.devido <= fimHoje); });
   const esperando = compradores.filter((c) => estados[c.id].situacao === "cliente-esperando");
@@ -1790,6 +1804,59 @@ TELAS.funil = () => {
     const soma = cs.reduce((t, c) => t + (Number(c.valor) || 0), 0);
     return `<div class="coluna" data-coluna="${k}"><h3><span>${nome}</span><span class="suave">${cs.length}${soma ? ` · ${brl(soma)}` : ""}</span></h3>${cs.map((c) => cartaoFunil(c, estados[c.id])).join("") || `<div class="suave peq" style="text-align:center;padding:12px 0">vazio</div>`}</div>`;
   }).join("")}</div>`;
+};
+
+
+// ---------------------------------------------------------------- Follow-up (aba própria)
+/** Situação de follow-up que a tela mostra: a do agente (servidor) ou, com ele desligado, a sequência antiga. */
+const estadoFU = (c, agora = new Date()) => (S.config.followup.agente !== false ? N.estadoCadencia(c, agora) : estadoFollowup(c, agora));
+const NOME_ETAPA = (d) => (d === 1 ? "24 horas" : `${d} dias`);
+TELAS.followup = () => {
+  const agora = new Date();
+  const f = S.config.followup;
+  const etapas = N.etapasFollowup();
+  const lista = S.contatos.filter((c) => !c.teste || S.conv[c.id]).map((c) => ({ c, e: estadoFU(c, agora) }));
+  const devidos = lista.filter((x) => x.e.situacao === "devido");
+  const semana = new Date(agora.getTime() + 7 * 864e5);
+  const agendados = lista.filter((x) => x.e.situacao === "agendado" && x.e.devido <= semana);
+  // mensagens de follow-up dos últimos 7 dias e quem respondeu depois
+  const enviados = [];
+  for (const c of S.contatos) {
+    const ms = (S.conv[c.id]?.mensagens || []).filter((m) => m.de !== "evento");
+    ms.forEach((m, i) => { if (m.followup && (m.de === "ia" || m.de === "dono") && agora - new Date(m.em) < 7 * 864e5) enviados.push({ c, m, respondeu: ms.slice(i + 1).some((x) => x.de === "cliente") }); });
+  }
+  enviados.sort((a, b) => b.m.em.localeCompare(a.m.em));
+  const responderam = enviados.filter((x) => x.respondeu).length;
+  const posvenda = S.contatos.filter((c) => !c.posVendaEm && N.dataDaCompra(c)).map((c) => ({ c, quando: new Date(new Date(N.dataDaCompra(c).em).getTime() + (Number(f.posVendaDias) || 7) * 864e5) })).filter((x) => x.quando > new Date(agora.getTime() - 5 * 864e5));
+  const esgotados = lista.filter((x) => x.e.situacao === "esgotado");
+  const cartao = ({ c, e }) => `<div class="item fu-item">
+      <div class="fu-nome"><b>${esc(nomeCli(c))}</b>${c.valor ? `<span class="valor-lista">${brl(c.valor)}</span>` : ""}</div>
+      <div class="suave peq fu-linha">${esc(c.interesse || "interesse não anotado")} · sem responder há ${tempoPassado(e.dias || 0)}</div>
+      ${c.resumo ? `<div class="fu-parou" title="${esc(c.resumo)}"><span class="suave">Parou em:</span> ${esc(c.resumo)}</div>` : ""}
+      <div class="fu-status">${e.situacao === "devido" ? `<span class="etq vm">sai na próxima rodada</span>` : e.situacao === "agendado" ? `<span class="etq">programado: ${esc(quandoRelativo(e.devido))}</span>` : e.perderEm ? `<span class="etq">vai para Perdido ${esc(quandoRelativo(e.perderEm))}</span>` : ""}${c.fu?.pausado ? ` <span class="etq am">pausado</span>` : ""}</div>
+      <div class="fu-acoes"><span class="espaco"></span>
+        ${["devido", "agendado"].includes(e.situacao) && !rodando.has(c.id) ? `<button class="btn pq" data-a="fu-agora" data-id="${c.id}" title="A IA relê a conversa e manda o follow-up agora">${ICONES.relogio}Enviar</button>` : ""}
+        <button class="btn pq ic-btn fantasma" data-a="fu-pausar" data-id="${c.id}" title="${c.fu?.pausado ? "Retomar follow-up" : "Pausar follow-up deste cliente"}">${c.fu?.pausado ? ICONES.play : ICONES.pausa}</button>
+        <button class="btn pq ic-btn" data-a="abrir-conv" data-id="${c.id}" title="Abrir conversa">${ICONES.conversas}</button></div></div>`;
+  const coluna = (titulo, sub, itens, vazio) => `<div class="coluna fu-col"><h3><span>${titulo}</span><span class="suave">${itens.length}</span></h3><p class="suave peq" style="margin:0 4px 4px">${sub}</p>${itens.length ? itens.join("") : `<div class="suave peq" style="text-align:center;padding:12px 0">${vazio}</div>`}</div>`;
+  const porEtapa = etapas.map((d, i) => lista.filter((x) => ["devido", "agendado"].includes(x.e.situacao) && x.e.n === i).sort((a, b) => (a.e.devido || 0) - (b.e.devido || 0)));
+  return `${cab("Follow-up", `A IA relê a conversa, entende em que ponto a negociação parou e retoma do ponto certo: ${etapas.map(NOME_ETAPA).join(", ")} sem o cliente responder.`,
+    `<span class="pill"><span class="ponto ${f.agente !== false ? "ok" : "alerta"}"></span>${f.agente !== false ? `Agente ligado · rodadas ${esc(f.horarios || "10:00, 14:00, 18:00")}` : "Agente desligado"}</span>
+     <button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button>`)}
+  <div class="grade kpis">
+    ${kpi("relogio", "Para enviar agora", devidos.length, "saem na próxima rodada", { destaque: devidos.length })}
+    ${kpi("agenda", "Próximos 7 dias", agendados.length, "já programados")}
+    ${kpi("conversas", "Enviados (7 dias)", enviados.length, "follow-ups e pós-venda")}
+    ${kpi("trofeu", "Responderam", responderam, enviados.length ? `${Math.round((responderam / enviados.length) * 100)}% dos enviados` : "ainda sem envios")}
+  </div>
+  <h2>Etapas</h2>
+  <div class="funil fu-quadro">
+    ${etapas.map((d, i) => coluna(`${i + 1}º · ${NOME_ETAPA(d)}`, i === 0 ? "Retoma do ponto onde parou" : i < etapas.length - 1 ? "Traz um motivo novo para responder" : "Última tentativa, porta aberta", porEtapa[i].map(cartao), "ninguém nesta etapa")).join("")}
+    ${coluna("Pós-venda", `${Number(f.posVendaDias) || 7} dias depois da compra`, posvenda.map(({ c, quando }) => `<div class="item fu-item"><div class="fu-nome"><b>${esc(nomeCli(c))}</b></div><div class="suave peq fu-linha">${esc(c.interesse || "comprou")}</div><div class="fu-acoes"><span class="etq ${quando <= agora ? "vm" : ""}">${quando <= agora ? "sai na próxima rodada" : `programado: ${esc(quandoRelativo(quando))}`}</span><span class="espaco"></span><button class="btn pq ic-btn" data-a="abrir-conv" data-id="${c.id}" title="Abrir conversa">${ICONES.conversas}</button></div></div>`), "nenhuma compra recente")}
+    ${coluna("Sem resposta", `Depois da última etapa${Number(f.perdidoApos) ? `, vai para Perdido em ${f.perdidoApos} dia(s)` : ""}`, esgotados.map(cartao), "ninguém aqui")}
+  </div>
+  <h2>Enviados nos últimos 7 dias</h2>
+  <div class="cartao">${enviados.length ? enviados.slice(0, 30).map(({ c, m, respondeu }) => `<div class="ativ" data-a="abrir-conv" data-id="${c.id}" style="cursor:pointer"><span class="quando">${dataCurta(m.em)} ${hora(m.em)}</span><span class="txt"><b>${esc(nomeCli(c))}</b> · ${/^\d+$/.test(String(m.followup)) ? `${m.followup}º follow-up` : esc(String(m.followup))} ${respondeu ? `<span class="etq vd">respondeu</span>` : `<span class="etq">sem resposta</span>`}<br><span class="suave">${esc(String(m.texto || "").slice(0, 160))}</span></span></div>`).join("") : `<div class="vazio">Nenhum follow-up enviado nos últimos 7 dias.</div>`}</div>`;
 };
 
 // ---------------------------------------------------------------- Aprovações
@@ -2453,6 +2520,18 @@ ACOES["filtro-funil"] = (el) => { filtroFunil = el.dataset.v; render(); };
 ACOES["fu-agora"] = async (el) => {
   const c = contato(el.dataset.id);
   if (!iaPronta()) return toast(avisoIa(), "erro");
+  if (S.config.followup.agente !== false) {
+    const e = N.estadoCadencia(c);
+    if (e.situacao === "cliente-esperando") return toast("O cliente está esperando resposta: responda a conversa em vez de fazer follow-up.", "erro");
+    if (e.situacao === "aguardando-voce") return toast("Essa negociação está esperando a sua aprovação.", "erro");
+    if (!["devido", "agendado"].includes(e.situacao)) return toast("Este cliente não está na sequência de follow-up agora.", "erro");
+    toast(`A IA está relendo a conversa de ${nomeCli(c)} e escrevendo o follow-up…`);
+    const fu = N.prepararCampanha({ id: c.id, tipo: "followup", etapa: e.n + 1, total: e.total, dias: Math.floor(e.dias), ref: e.ref });
+    const ok = await rodarAgente(c.id, { enviar: true, extra: { followup: e.n + 1 } });
+    if (!ok) fu.desfazer();
+    else toast(`Follow-up ${e.n + 1}/${e.total} enviado para ${nomeCli(c)}.`, "ok");
+    return atualizarTela();
+  }
   const e = estadoFollowup(c);
   if (e.situacao === "cliente-esperando") return toast("O cliente está esperando resposta: responda a conversa em vez de fazer follow-up.", "erro");
   if (e.situacao === "aguardando-voce") return toast("Essa negociação está esperando a sua aprovação.", "erro");
@@ -2461,7 +2540,7 @@ ACOES["fu-agora"] = async (el) => {
   if (ok) toast(ehReal(c) ? "Follow-up pedido ao servidor." : modoEfetivo(c) === "auto" ? "Follow-up enviado." : "Follow-up pronto para você revisar na conversa.", "ok");
 };
 ACOES["fu-todos"] = async () => {
-  const devidos = S.contatos.filter((c) => estadoFollowup(c).situacao === "devido");
+  const devidos = S.contatos.filter((c) => estadoFU(c).situacao === "devido");
   for (const c of devidos) await fazerFollowup(c);
   toast(`${devidos.length} follow-up(s) feitos.`, "ok");
 };
@@ -2505,14 +2584,13 @@ ACOES["fu-regras"] = () => {
     <p class="suave peq">Quando o cliente para de responder, a IA manda uma mensagem para retomar a conversa, do seu jeito. Se ele voltar a falar, a sequência zera. Se não responder a nenhuma, o cartão vai para <b>Perdido</b>, e volta sozinho para o funil se ele aparecer de novo.</p>
     <div class="form">
       <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-agente" ${f.agente !== false ? "checked" : ""}> <b>Agente de follow-up</b> (WhatsApp): reativa quem parou de responder depois da proposta e faz o pós-venda</label>
-      <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-diaseg" ${f.diaSeguinte !== false ? "checked" : ""}> <b>Follow-up no dia seguinte</b>: quem conversou ontem querendo comprar e não fechou recebe uma mensagem na 1ª rodada do dia (com a ação do dia, se tiver)</label>
       <label class="campo"><span>Rodadas por dia <small>(horários)</small></span><input type="text" id="fu-horarios" value="${esc(f.horarios || "10:00, 14:00, 18:00")}"></label>
-      <label class="campo"><span>Reativar quem não respondeu à proposta depois de <small>(dias)</small></span><input type="number" id="fu-reativar" min="1" value="${esc(f.reativarDias || 3)}"></label>
+      <label class="campo"><span>Etapas do follow-up <small>(dias sem o cliente responder; "1, 3, 7" = 24 h, 3 dias e 7 dias)</small></span><input type="text" id="fu-etapas" value="${esc(f.etapas || "1, 3, 7")}"></label>
       <label class="campo"><span>Pós-venda depois da compra <small>(dias; compra = PDF de recibo/proposta aceita ou cartão em Fechado)</small></span><input type="number" id="fu-posvenda" min="1" value="${esc(f.posVendaDias || 7)}"></label>
       <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-ativo" ${f.ativo ? "checked" : ""}> <b>Follow-up automático ligado</b> <small class="suave">(com o agente ligado, a sequência abaixo vale só para os clientes de teste)</small></label>
       <label class="campo largo"><span>Dias sem resposta antes de cada tentativa <small>(separados por vírgula; "1, 3, 7" = 1º depois de 1 dia, 2º 3 dias depois do 1º, 3º 7 dias depois do 2º)</small></span><input type="text" id="fu-dias" value="${esc(f.dias)}"></label>
       <div class="campo largo"><span>Fases que recebem follow-up</span><div class="linha">${ESTAGIOS.filter(([k]) => k !== "fechado").map(([k, v]) => `<label class="etq" style="cursor:pointer;padding:5px 10px"><input type="checkbox" class="fu-est" value="${k}" ${f.estagios.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
-      <label class="campo"><span>Mover para Perdido depois de <small>(dias após a última tentativa; 0 = nunca)</small></span><input type="number" id="fu-perdido" min="0" value="${f.perdidoApos}"></label>
+      <label class="campo"><span>Mover para Perdido depois de <small>(dias após a última etapa; 0 = nunca)</small></span><input type="number" id="fu-perdido" min="0" value="${f.perdidoApos}"></label>
       <div class="campo"><span>Só enviar entre</span><div class="linha" style="flex-wrap:nowrap"><input type="number" id="fu-ini" min="0" max="23" value="${f.horaInicio}"> e <input type="number" id="fu-fim" min="1" max="24" value="${f.horaFim}"> h</div></div>
       <label class="linha largo" style="cursor:pointer"><input type="checkbox" id="fu-domingo" ${f.domingo ? "checked" : ""}> Enviar também aos domingos</label>
       <label class="campo largo"><span>Como a IA deve fazer o follow-up</span><textarea id="fu-instr" rows="4">${esc(f.instrucoes)}</textarea></label>
@@ -2525,9 +2603,8 @@ ACOES["fu-regras"] = () => {
       ...f,
       ativo: $("#fu-ativo").checked,
       agente: $("#fu-agente").checked,
-      diaSeguinte: $("#fu-diaseg").checked,
       horarios: $("#fu-horarios").value.trim() || "10:00, 14:00, 18:00",
-      reativarDias: Math.max(1, Number($("#fu-reativar").value) || 3),
+      etapas: $("#fu-etapas").value.trim() || "1, 3, 7",
       posVendaDias: Math.max(1, Number($("#fu-posvenda").value) || 7),
       dias: dias || "1, 3, 7",
       estagios: $$(".fu-est").filter((x) => x.checked).map((x) => x.value),

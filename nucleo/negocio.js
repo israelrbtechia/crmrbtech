@@ -314,7 +314,7 @@ export const CONFIG_PADRAO = {
   cartao: { taxas: {}, maxParcelas: 0 },
   followup: {
     // Agente de follow-up: 3 vezes por dia, reativa quem parou depois da proposta e faz o pós-venda.
-    agente: true, horarios: "10:00, 14:00, 18:00", reativarDias: 3, posVendaDias: 7, diaSeguinte: true,
+    agente: true, horarios: "10:00, 14:00, 18:00", etapas: "1, 3, 7", reativarDias: 3, posVendaDias: 7, diaSeguinte: true,
     ativo: true,
     dias: "1, 3, 7",
     estagios: ["novo", "atendimento"],
@@ -1401,14 +1401,49 @@ Escreva tudo em português do Brasil.`;
     if (noturno(agora)) return proprio === "manual" ? "manual" : "auto";
     return proprio || S.config.atendimento?.modoDia || "sugerir";
   }
+  /** Etapas do follow-up: dias sem resposta do cliente (padrão 1, 3, 7 = 24 h, 3 dias e 7 dias). */
+  const etapasFollowup = () => String(S.config.followup?.etapas || "1, 3, 7").split(/[,;\s]+/).map(Number).filter((n) => n > 0).sort((a, b) => a - b);
   /**
-   * Quem o agente de follow-up deve procurar agora. Devolve [{ id, tipo: "reativar" | "posvenda", dias, ref }].
+   * Situação do follow-up de um cliente (agente do servidor): conta o silêncio desde a última mensagem DO CLIENTE.
+   * Cada etapa sai uma vez; se o cliente responder, a contagem zera. Pula etapas atrasadas (não manda 3 de uma vez).
+   * Devolve { situacao: nenhum | cliente-esperando | aguardando-voce | devido | agendado | esgotado, n, total, devido, dias, ref, perderEm }.
+   */
+  function estadoCadencia(c, agora = new Date()) {
+    const f = S.config.followup;
+    const corte = S.config.atendimento?.ativoDesde || "";
+    if (!c || !S.conv[c.id] || c.teste && !S.conv[c.id]) return { situacao: "nenhum" };
+    if (["fornecedor", "pessoal", "assistencia", "posvenda", "outro"].includes(c.categoria)) return { situacao: "nenhum" };
+    if (["fechado", "posvenda", "perdido", "agendado"].includes(c.estagio)) return { situacao: "nenhum" };
+    const msgs = mensagensReais(c.id);
+    const ult = msgs.at(-1);
+    const ultCli = [...msgs].reverse().find((m) => m.de === "cliente" && !m.historico);
+    if (!ult || !ultCli || (corte && ultCli.em < corte)) return { situacao: "nenhum" };
+    const dias = (agora - new Date(ultCli.em)) / 864e5;
+    if (ult.de === "cliente") return { situacao: "cliente-esperando", dias };
+    if (c.fu?.pausado) return { situacao: "nenhum", dias, pausado: true };
+    if (S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) return { situacao: "aguardando-voce", dias };
+    const etapas = etapasFollowup();
+    if (!etapas.length || dias > etapas.at(-1) + 30) return { situacao: "nenhum", dias };
+    const feitas = c.cad?.ref === ultCli.id ? Number(c.cad.n) || 0 : 0;
+    const base = new Date(ultCli.em).getTime();
+    if (feitas >= etapas.length) {
+      const perder = Number(f.perdidoApos) || 0;
+      return { situacao: "esgotado", dias, n: feitas, total: etapas.length, ref: ultCli.id, perderEm: perder > 0 ? new Date(base + (etapas.at(-1) + perder) * 864e5) : null };
+    }
+    // a etapa que vale agora é a mais avançada que já venceu (pula as atrasadas)
+    let n = feitas;
+    while (n + 1 < etapas.length && dias >= etapas[n + 1]) n++;
+    const devido = naJanela(new Date(base + etapas[n] * 864e5));
+    return { situacao: devido <= agora ? "devido" : "agendado", dias, n, total: etapas.length, devido, ref: ultCli.id };
+  }
+  /**
+   * Quem o agente de follow-up deve procurar agora. Devolve [{ id, tipo: "followup" | "posvenda", ... }].
    * Também marca como Fechado quem tem recibo e leva para Perdido quem não respondeu à reativação.
    */
   function campanhasDevidas(agora = new Date()) {
     const f = S.config.followup;
     const corte = S.config.atendimento?.ativoDesde || "";
-    const dReat = Number(f.reativarDias) || 3, dPos = Number(f.posVendaDias) || 7;
+    const dPos = Number(f.posVendaDias) || 7;
     const lista = [];
     for (const c of S.contatos) {
       if (c.teste || !S.conv[c.id] || c.fu?.pausado || ["fornecedor", "pessoal"].includes(c.categoria)) continue;
@@ -1426,30 +1461,14 @@ Escreva tudo em português do Brasil.`;
         if (!c.posVendaEm && dias >= dPos && dias < dPos + 5 && (!corte || compra.em >= corte) && quieto && modoSemRegra(c, agora) !== "manual") lista.push({ id: c.id, tipo: "posvenda", dias: Math.floor(dias), ref: compra.em });
         continue;
       }
-      if (["fechado", "posvenda", "perdido"].includes(c.estagio)) continue;
-      // Dia seguinte: conversou ontem (comprando) e não fechou -> uma mensagem hoje, no estilo "sobrou da ação de ontem".
-      if (f.diaSeguinte !== false && (!c.categoria || ["compra", "troca"].includes(c.categoria))) {
-        const ontem = dataLocalISO(new Date(agora.getTime() - 864e5));
-        const falouOntem = msgs.some((m) => m.de === "cliente" && !m.historico && dataLocalISO(new Date(m.em)) === ontem);
-        if (dataLocalISO(new Date(ult.em)) === ontem && falouOntem && c.diaSeguinteRef !== ontem && (!corte || ult.em >= corte)
-          && modoEfetivo(c, agora) !== "manual" && !S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) {
-          lista.push({ id: c.id, tipo: "diaseguinte", dias: 1, ref: ontem, semResposta: ult.de === "cliente" });
-          continue;
-        }
-      }
-      const prop = propostaSemResposta(c);
-      if (!prop || prop.historico || (corte && prop.em < corte)) continue;
-      const dias = (agora - new Date(prop.em)) / 864e5;
-      if (c.reativadoProposta === prop.id) {
-        // já reativou esta proposta e o cliente não respondeu: depois de alguns dias, Perdido
-        const perder = Number(f.perdidoApos) || 0;
-        if (perder > 0 && c.reativadoEm && agora - new Date(c.reativadoEm) > perder * 864e5) {
-          mudarEstagio(c, "perdido", "auto"); c.perdidoPorFollowup = true; c.temperatura = "frio";
-          evento(c.id, "❄️ Não respondeu à reativação: movido para Perdido.");
-        }
+      // Follow-up em etapas (24 h, 3 dias, 7 dias sem o cliente responder): a IA relê e retoma do ponto certo.
+      const e = estadoCadencia(c, agora);
+      if (e.situacao === "esgotado" && e.perderEm && e.perderEm <= agora) {
+        mudarEstagio(c, "perdido", "auto"); c.perdidoPorFollowup = true; c.temperatura = "frio";
+        evento(c.id, `❄️ Não respondeu a nenhum dos ${e.total} follow-ups: movido para Perdido.`);
         continue;
       }
-      if (dias >= dReat && dias < 30 && modoEfetivo(c, agora) !== "manual") lista.push({ id: c.id, tipo: "reativar", dias: Math.floor(dias), ref: prop.id });
+      if (e.situacao === "devido" && modoEfetivo(c, agora) !== "manual") lista.push({ id: c.id, tipo: "followup", etapa: e.n + 1, total: e.total, dias: Math.floor(e.dias), ref: e.ref });
     }
     salvar("contatos");
     return lista;
@@ -1458,10 +1477,15 @@ Escreva tudo em português do Brasil.`;
   function prepararCampanha(item) {
     const c = contato(item.id);
     const conv = conversa(item.id);
-    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef };
+    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad };
     const acao = acaoDoDia();
     const oferta = String(item.oferta || "").trim();
-    const nota = item.tipo === "diaseguinte"
+    const tomEtapa = item.etapa === 1 ? "Tom leve, como quem lembrou dele: retome do ponto exato onde parou."
+      : item.etapa < item.total ? "Traga um motivo real e novo para ele responder (a ação do dia, a condição no Pix, os brindes, o aparelho que ainda está disponível), sem pressionar."
+      : "É a última tentativa: curta e gentil, deixando a porta aberta, sem cobrar e sem pressão.";
+    const nota = item.tipo === "followup"
+      ? `FOLLOW-UP ${item.etapa}/${item.total} (o cliente não responde há ${item.dias} dia(s)): antes de escrever, RELEIA a conversa, principalmente tudo o que foi falado no último dia em que vocês conversaram, e entenda em que ponto a negociação parou (ex.: ia escolher a cor, achou caro, ia ver o pagamento, pediu foto, ia falar com alguém, sumiu depois do preço ou da avaliação do usado). Escreva UMA mensagem curta que continue exatamente desse ponto, citando o aparelho e o que faltava. ${tomEtapa} ${acao ? `Ação do dia (pode usar): ${acao.texto} (vale até ${acao.ate}); só com ela vale "se não, passo essa condição pro próximo cliente".` : "Não invente desconto, prazo, sobra nem outros clientes."} Não repita a última mensagem da loja, não diga que é follow-up nem mensagem automática e termine com uma pergunta simples. Atualize o cartão (atualizar_cliente) com um resumo de onde a negociação parou.`
+      : item.tipo === "diaseguinte"
       ? `FOLLOW-UP DO DIA SEGUINTE: o cliente conversou ontem e não fechou.${item.semResposta ? " A última mensagem dele ficou SEM RESPOSTA nossa: comece com um pedido de desculpa curto pela demora e responda o que ele perguntou." : ""} Mande UMA mensagem curta, no estilo: "Tudo bem? [novidade de hoje]. Se quiser aproveitar agora mesmo, me diz; se não, passo essa condição pro próximo cliente." ${acao ? `Novidade de hoje = a ação do dia: ${acao.texto} (vale até ${acao.ate}).` : "Não há ação do dia: use um motivo real (o aparelho que ele queria ainda está disponível, a condição no Pix, os brindes), sem inventar desconto, sobra, prazo ou outros clientes, e sem a frase do próximo cliente."} Termine com uma pergunta direta para ele decidir agora. Não diga que é follow-up nem que é mensagem automática.`
       : item.tipo === "repescagem"
       ? `REPESCAGEM (cliente quente que não fechou): ${item.situacao === "sem_resposta" ? "a última mensagem do cliente ficou SEM RESPOSTA nossa. Comece com um pedido de desculpa leve pela demora, numa frase curta e sem justificativa, e responda o que ele tinha perguntado." : `o cliente não responde há ${item.dias} dias.`}${item.motivo ? ` O que aconteceu: ${item.motivo}.` : ""} Retome de onde parou, citando o aparelho que ele queria${item.produto ? ` (${item.produto})` : ""}, e ofereça uma OPORTUNIDADE EXCLUSIVA só para ele: ${oferta ? `"${oferta}". Use exatamente essa oportunidade; não invente outro desconto, preço ou prazo.` : "use um motivo real (condição no Pix, brindes, separar a unidade pra ele, garantia), sem inventar desconto, preço ou prazo."} No máximo 2 mensagens curtas, do jeito da loja, terminando com uma pergunta simples de fechamento (ex.: "Separo pra ti?"). Não diga que é campanha, promoção em massa nem que alguém pediu.`
@@ -1471,9 +1495,10 @@ Escreva tudo em português do Brasil.`;
     if (item.tipo === "posvenda") c.posVendaEm = agoraISO();
     else if (item.tipo === "repescagem") c.repescadoEm = agoraISO();
     else if (item.tipo === "diaseguinte") c.diaSeguinteRef = item.ref;
+    else if (item.tipo === "followup") c.cad = { ref: item.ref, n: item.etapa, em: agoraISO() };
     else { c.reativadoProposta = item.ref; c.reativadoEm = agoraISO(); }
     conv.notas.push(nota);
-    evento(c.id, item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
+    evento(c.id, item.tipo === "followup" ? `⏰ Follow-up ${item.etapa}/${item.total}: ${item.dias} dia(s) sem responder` : item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
     salvar("contatos", `conv:${item.id}`);
     return {
       desfazer() {
@@ -2313,6 +2338,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }
