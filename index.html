@@ -1422,6 +1422,12 @@ async function verificarFollowups() {
       fetch("/api/rotina", { headers: { "x-crm-sessao": await tokenSessao() } }).catch(() => {});
     }
     const agora = new Date();
+    for (const item of N.reativacoesDevidas(agora)) {
+      const c = contato(item.id);
+      if (!c || ehReal(c) || rodando.has(c.id) || !iaPronta()) continue;
+      const fu = N.prepararCampanha(item);
+      if (!(await rodarAgente(c.id, { enviar: true, extra: { followup: "reativação agendada" } }))) fu.desfazer();
+    }
     for (const c of [...S.contatos]) {
       const e = estadoFollowup(c, agora);
       if (ehReal(c)) continue; // contatos do WhatsApp: o servidor faz os follow-ups
@@ -1703,6 +1709,7 @@ function telaChat(c) {
     <div class="avatar">${esc(iniciais(c.nome))}</div>
     <div class="quem"><b>${esc(nomeCli(c))}</b><span class="suave peq">${c.telefone ? esc(fmtTelefone(c.telefone)) : "sem número"}${c.interesse ? ` · ${esc(c.interesse)}` : ""}</span></div>
     <button class="btn pq opcoes-chat" data-a="chat-opcoes" aria-expanded="${opcoesChat ? "true" : "false"}" title="Etiqueta, quem responde e fase">${opcoesChat ? "Fechar" : "Opções"}</button>
+    <button class="btn pq" data-a="agendar-reativacao" data-id="${c.id}" title="${c.reativacaoAgendada ? `Reativação agendada: ${esc(dataHora(c.reativacaoAgendada.em))}` : "Agendar uma reativação: na hora, a IA relê a conversa e pergunta sobre a negociação"}">${ICONES.agenda}${c.reativacaoAgendada ? esc(quandoRelativo(c.reativacaoAgendada.em)) : "Reativar"}</button>
     <button class="btn pq" data-a="ficha" data-id="${c.id}">Ficha</button>
     <div class="chat-ctrl ${opcoesChat ? "aberto" : ""}">
     <select data-a="mudar-categoria" data-id="${c.id}" title="Etiqueta da conversa${c.categoriaMotivo ? `: ${esc(c.categoriaMotivo)}` : ""}"><option value="">${c.categoria && !c.categoriaManual ? `${CATEGORIAS[c.categoria]} (IA)` : "Etiqueta: a IA escolhe"}</option>${Object.entries(CATEGORIAS).map(([k, v]) => `<option value="${k}" ${c.categoriaManual && c.categoria === k ? "selected" : ""}>${v}</option>`).join("")}</select>
@@ -1829,6 +1836,7 @@ TELAS.followup = () => {
   const responderam = enviados.filter((x) => x.respondeu).length;
   const posvenda = S.contatos.filter((c) => !c.posVendaEm && N.dataDaCompra(c)).map((c) => ({ c, quando: new Date(new Date(N.dataDaCompra(c).em).getTime() + (Number(f.posVendaDias) || 7) * 864e5) })).filter((x) => x.quando > new Date(agora.getTime() - 5 * 864e5));
   const esgotados = lista.filter((x) => x.e.situacao === "esgotado");
+  const agendadas = S.contatos.filter((c) => c.reativacaoAgendada?.em).sort((a, b) => a.reativacaoAgendada.em.localeCompare(b.reativacaoAgendada.em));
   const cartao = ({ c, e }) => `<div class="item fu-item">
       <div class="fu-nome"><b>${esc(nomeCli(c))}</b>${c.valor ? `<span class="valor-lista">${brl(c.valor)}</span>` : ""}</div>
       <div class="suave peq fu-linha">${esc(c.interesse || "interesse não anotado")} · sem responder há ${tempoPassado(e.dias || 0)}</div>
@@ -1849,6 +1857,8 @@ TELAS.followup = () => {
     ${kpi("conversas", "Enviados (7 dias)", enviados.length, "follow-ups e pós-venda")}
     ${kpi("trofeu", "Responderam", responderam, enviados.length ? `${Math.round((responderam / enviados.length) * 100)}% dos enviados` : "ainda sem envios")}
   </div>
+  <h2>Agendadas por você</h2>
+  <div class="cartao">${agendadas.length ? `<div class="lista">${agendadas.map((c) => `<div class="item"><div class="avatar">${esc(iniciais(c.nome))}</div><div class="espaco" style="min-width:0"><b>${esc(nomeCli(c))}</b><div class="suave peq">${esc(c.interesse || "")}${c.reativacaoAgendada.instrucao ? ` · "${esc(c.reativacaoAgendada.instrucao)}"` : ""}</div></div><span class="etq ${new Date(c.reativacaoAgendada.em) <= agora ? "vm" : "az"}">${new Date(c.reativacaoAgendada.em) <= agora ? "sai agora" : esc(quandoRelativo(c.reativacaoAgendada.em))}</span><button class="btn pq fantasma" data-a="cancelar-agendada" data-id="${c.id}">Cancelar</button></div>`).join("")}</div>` : `<div class="vazio" style="padding:12px">Nenhuma reativação agendada. Peça no seu WhatsApp ("reative o João amanhã às 15h") ou use <b>Agendar reativação</b> na conversa.</div>`}</div>
   <h2>Etapas</h2>
   <div class="funil fu-quadro">
     ${etapas.map((d, i) => coluna(`${i + 1}º · ${NOME_ETAPA(d)}`, i === 0 ? "Retoma do ponto onde parou" : i < etapas.length - 1 ? "Traz um motivo novo para responder" : "Última tentativa, porta aberta", porEtapa[i].map(cartao), "ninguém nesta etapa")).join("")}
@@ -2550,6 +2560,22 @@ ACOES["fu-pausar"] = (el) => {
   salvar("contatos"); render();
   toast(c.fu.pausado ? `Follow-up pausado para ${nomeCli(c)}.` : `Follow-up retomado para ${nomeCli(c)}.`);
 };
+ACOES["agendar-reativacao"] = (el) => {
+  const c = contato(el.dataset.id);
+  const amanha = new Date(Date.now() + 864e5);
+  const sugestao = `${dataLocalISO(amanha)}T10:00`;
+  abrirModal(`Agendar reativação · ${nomeCli(c)}`, `<p class="suave peq" style="margin-top:0">Na hora marcada, a IA relê a conversa, entende onde a negociação parou e manda uma mensagem perguntando sobre ela. Você recebe no seu WhatsApp o que foi enviado. Também dá para pedir pelo seu WhatsApp: "reative ${esc(nomeCli(c))} amanhã às 15h".</p>
+    <div class="form"><label class="campo"><span>Quando</span><input type="datetime-local" id="ag-quando" value="${esc(c.reativacaoAgendada ? paraLocal(new Date(c.reativacaoAgendada.em)) : sugestao)}"></label>
+    <label class="campo largo"><span>O que perguntar <small>(opcional)</small></span><input type="text" id="ag-instr" value="${esc(c.reativacaoAgendada?.instrucao || "")}" placeholder="Ex.: se conseguiu ver o pagamento do 14"></label></div>`,
+  [...(c.reativacaoAgendada ? [{ texto: "Cancelar agendamento", classe: "perigo", acao: () => { N.agendarReativacao(c.id, ""); fecharModal(); render(); toast("Reativação cancelada.", "ok"); } }] : []),
+    { texto: "Fechar", acao: fecharModal },
+    { texto: "Agendar", classe: "prim", acao: () => {
+      const r = N.agendarReativacao(c.id, $("#ag-quando").value, $("#ag-instr").value, "crm");
+      if (r.erro) return toast(r.erro, "erro");
+      fecharModal(); render(); toast(`Reativação de ${r.para} agendada para ${r.quando}.`, "ok");
+    } }]);
+};
+ACOES["cancelar-agendada"] = (el) => { N.agendarReativacao(el.dataset.id, ""); render(); toast("Reativação cancelada.", "ok"); };
 ACOES["acao-salvar"] = () => {
   const texto = $("#acao-texto").value.trim();
   if (!texto) return toast("Escreva a oferta da ação do dia.", "erro");

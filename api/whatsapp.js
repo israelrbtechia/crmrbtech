@@ -2,7 +2,7 @@ import { waitUntil } from "@vercel/functions";
 import { ambiente } from "../lib/ambiente.js";
 import { lerAviso, lerPresenca, mensagemAntiga } from "../lib/zapi.js";
 import { marcarPresenca } from "../lib/banco.js";
-import { receberAviso, releituraAutomatica } from "../lib/atendimento.js";
+import { receberAviso, releituraAutomatica, reativacoesAgendadas } from "../lib/atendimento.js";
 
 /**
  * Avisos da Z-API ("ao receber" e "enviadas por mim"). Cadastre na Z-API o endereço
@@ -29,6 +29,7 @@ export async function POST(request) {
   const soRegistrar = aviso.historico || mensagemAntiga(aviso);
   // Depois de atender: se já passou o intervalo, a IA relê as últimas conversas e realoca os contatos.
   waitUntil(receberAviso(aviso, { soRegistrar }).catch((e) => console.error("whatsapp:", e))
+    .then(() => (soRegistrar ? null : reativacoesAgendadas())).catch((e) => console.error("agendadas:", e))
     .then(() => (soRegistrar ? null : releituraAutomatica())).catch((e) => console.error("releitura:", e)));
   if (soRegistrar) return Response.json({ ok: true, soRegistro: true });
   return Response.json({ ok: true });

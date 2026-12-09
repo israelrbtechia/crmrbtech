@@ -1401,6 +1401,33 @@ Escreva tudo em português do Brasil.`;
     if (noturno(agora)) return proprio === "manual" ? "manual" : "auto";
     return proprio || S.config.atendimento?.modoDia || "sugerir";
   }
+  /** Agenda (ou cancela, com quando vazio) uma reativação: na hora, a IA relê a conversa e pergunta sobre a negociação. */
+  function agendarReativacao(contatoId, quando, instrucao = "", por = "dono") {
+    const c = contato(contatoId);
+    if (!c) return { erro: "Cliente não encontrado." };
+    if (!quando) {
+      const tinha = c.reativacaoAgendada;
+      c.reativacaoAgendada = null;
+      if (tinha) evento(c.id, "📅 Reativação agendada cancelada.");
+      salvar("contatos");
+      return { ok: true, cancelada: Boolean(tinha) };
+    }
+    const m = String(quando).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})/);
+    const em = m ? deBR(+m[1], +m[2], +m[3], +m[4], +m[5]) : new Date(quando);
+    if (isNaN(em)) return { erro: "Não entendi a data e a hora." };
+    if (em < new Date(Date.now() - 5 * 60e3)) return { erro: "Esse horário já passou." };
+    c.reativacaoAgendada = { em: em.toISOString(), instrucao: cortar(String(instrucao || "").trim(), 300), por, pedidoEm: agoraISO() };
+    evento(c.id, `📅 Reativação agendada para ${dataHora(em.toISOString())}${instrucao ? ` (${cortar(instrucao, 80)})` : ""}`);
+    salvar("contatos");
+    return { ok: true, para: nomeCli(c), quando: dataHora(em.toISOString()) };
+  }
+  /** Reativações agendadas que já venceram: [{ id, tipo: "agendada", instrucao, dias }]. */
+  function reativacoesDevidas(agora = new Date()) {
+    return S.contatos.filter((c) => c.reativacaoAgendada?.em && new Date(c.reativacaoAgendada.em) <= agora).map((c) => {
+      const ultCli = mensagensReais(c.id).filter((m) => m.de === "cliente").at(-1);
+      return { id: c.id, tipo: "agendada", instrucao: c.reativacaoAgendada.instrucao || "", dias: ultCli ? Math.floor((agora - new Date(ultCli.em)) / 864e5) : 0 };
+    });
+  }
   /** Etapas do follow-up: dias sem resposta do cliente (padrão 1, 3, 7 = 24 h, 3 dias e 7 dias). */
   const etapasFollowup = () => String(S.config.followup?.etapas || "1, 3, 7").split(/[,;\s]+/).map(Number).filter((n) => n > 0).sort((a, b) => a - b);
   /**
@@ -1477,13 +1504,15 @@ Escreva tudo em português do Brasil.`;
   function prepararCampanha(item) {
     const c = contato(item.id);
     const conv = conversa(item.id);
-    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad };
+    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad, reativacaoAgendada: c.reativacaoAgendada };
     const acao = acaoDoDia();
     const oferta = String(item.oferta || "").trim();
     const tomEtapa = item.etapa === 1 ? "Tom leve, como quem lembrou dele: retome do ponto exato onde parou."
       : item.etapa < item.total ? "Traga um motivo real e novo para ele responder (a ação do dia, a condição no Pix, os brindes, o aparelho que ainda está disponível), sem pressionar."
       : "É a última tentativa: curta e gentil, deixando a porta aberta, sem cobrar e sem pressão.";
-    const nota = item.tipo === "followup"
+    const nota = item.tipo === "agendada"
+      ? `REATIVAÇÃO AGENDADA (o dono pediu para retomar com este cliente agora): RELEIA a conversa, principalmente o último dia em que vocês conversaram, e entenda em que ponto a negociação parou. Mande UMA mensagem curta perguntando sobre a negociação, retomando exatamente desse ponto e citando o aparelho${item.instrucao ? `. O dono pediu: "${item.instrucao}" (siga isso)` : ""}. Não diga que foi agendado nem que alguém pediu; termine com uma pergunta simples.`
+      : item.tipo === "followup"
       ? `FOLLOW-UP ${item.etapa}/${item.total} (o cliente não responde há ${item.dias} dia(s)): antes de escrever, RELEIA a conversa, principalmente tudo o que foi falado no último dia em que vocês conversaram, e entenda em que ponto a negociação parou (ex.: ia escolher a cor, achou caro, ia ver o pagamento, pediu foto, ia falar com alguém, sumiu depois do preço ou da avaliação do usado). Escreva UMA mensagem curta que continue exatamente desse ponto, citando o aparelho e o que faltava. ${tomEtapa} ${acao ? `Ação do dia (pode usar): ${acao.texto} (vale até ${acao.ate}); só com ela vale "se não, passo essa condição pro próximo cliente".` : "Não invente desconto, prazo, sobra nem outros clientes."} Não repita a última mensagem da loja, não diga que é follow-up nem mensagem automática e termine com uma pergunta simples. Atualize o cartão (atualizar_cliente) com um resumo de onde a negociação parou.`
       : item.tipo === "diaseguinte"
       ? `FOLLOW-UP DO DIA SEGUINTE: o cliente conversou ontem e não fechou.${item.semResposta ? " A última mensagem dele ficou SEM RESPOSTA nossa: comece com um pedido de desculpa curto pela demora e responda o que ele perguntou." : ""} Mande UMA mensagem curta, no estilo: "Tudo bem? [novidade de hoje]. Se quiser aproveitar agora mesmo, me diz; se não, passo essa condição pro próximo cliente." ${acao ? `Novidade de hoje = a ação do dia: ${acao.texto} (vale até ${acao.ate}).` : "Não há ação do dia: use um motivo real (o aparelho que ele queria ainda está disponível, a condição no Pix, os brindes), sem inventar desconto, sobra, prazo ou outros clientes, e sem a frase do próximo cliente."} Termine com uma pergunta direta para ele decidir agora. Não diga que é follow-up nem que é mensagem automática.`
@@ -1496,9 +1525,10 @@ Escreva tudo em português do Brasil.`;
     else if (item.tipo === "repescagem") c.repescadoEm = agoraISO();
     else if (item.tipo === "diaseguinte") c.diaSeguinteRef = item.ref;
     else if (item.tipo === "followup") c.cad = { ref: item.ref, n: item.etapa, em: agoraISO() };
+    else if (item.tipo === "agendada") { c.reativacaoAgendada = null; c.iaLiberada = true; }
     else { c.reativadoProposta = item.ref; c.reativadoEm = agoraISO(); }
     conv.notas.push(nota);
-    evento(c.id, item.tipo === "followup" ? `⏰ Follow-up ${item.etapa}/${item.total}: ${item.dias} dia(s) sem responder` : item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
+    evento(c.id, item.tipo === "agendada" ? `📅 Reativação agendada: a IA retomou a negociação` : item.tipo === "followup" ? `⏰ Follow-up ${item.etapa}/${item.total}: ${item.dias} dia(s) sem responder` : item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
     salvar("contatos", `conv:${item.id}`);
     return {
       desfazer() {
@@ -2071,6 +2101,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       { name: "cancelar_venda", strict: true, description: "Cancela a venda (ou a negociação) de um cliente no CRM: cancela os pedidos de aprovação pendentes ou aprovados, cancela retirada e entrega marcadas na agenda e tira o cartão de Fechado (vai para Perdido, ou para Em atendimento se for para retomar). Avisa a IA vendedora.", input_schema: obj({ contato_id: "string", motivo: "string", mover_para: { type: "string", enum: ["perdido", "atendimento"] } }, { motivo: "Por que foi cancelada (pode ser vazio)", mover_para: "perdido = desistiu; atendimento = continua negociando" }) },
       { name: "cancelar_compromisso", strict: true, description: "Cancela um compromisso da agenda (retirada, entrega, orçamento, visita...).", input_schema: obj({ compromisso_id: "string", motivo: "string" }) },
       { name: "liberar_ia", strict: true, description: "Libera (ou bloqueia de novo) a IA para falar sozinha com um cliente que está fora da regra (cliente antigo, ou novo que não veio de anúncio). Liberado, a IA já responde o que estiver esperando.", input_schema: obj({ contato_id: "string", liberar: "boolean" }) },
+      { name: "agendar_reativacao", strict: true, description: "Agenda uma reativação para um cliente num dia e hora (ex.: \"reative o João amanhã às 15h\"). Na hora, a IA relê a conversa, entende onde a negociação parou e manda uma mensagem perguntando sobre ela. Com quando vazio, cancela a reativação agendada desse cliente.", input_schema: obj({ contato_id: "string", quando: "string", instrucao: "string" }, { contato_id: "id do cliente (da lista de clientes)", quando: "Data e hora no horário de Brasília, no formato AAAA-MM-DDTHH:MM (ex.: amanhã às 15h). Vazio = cancelar.", instrucao: "O que o dono quer que a mensagem pergunte ou diga, ou vazio" }) },
       { name: "acao_do_dia", strict: true, description: "Define a ação do dia: a oferta real que a IA usa na abordagem e no follow-up do dia seguinte (ex.: iPhone 13 128GB por R$ 1.899 só hoje e amanhã). Texto vazio apaga a ação.", input_schema: obj({ texto: "string", dias: "integer" }, { texto: "A oferta, curta e com o valor", dias: "Quantos dias vale, contando hoje (1 = só hoje, 2 = hoje e amanhã)" }) },
       { name: "ensinar_ia", strict: true, description: "Guarda uma regra nova nas instruções da IA vendedora: preço, política, jeito de vender, produto que chegou ou acabou.", input_schema: obj({ regra: "string" }, { regra: "A regra, curta e clara, ex.: o iPhone 13 128GB seminovo agora é R$ 2.599" }) },
       { name: "ver_conversa", strict: true, description: "Mostra as últimas mensagens de uma conversa com cliente.", input_schema: obj({ contato_id: "string" }) },
@@ -2217,6 +2248,10 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
         if (c.iaLiberada && esperando && !saida.seguir.includes(c.id)) saida.seguir.push(c.id);
         return { ok: true, cliente: nomeCli(c), ia: c.iaLiberada ? "liberada" : "bloqueada", vaiResponderAgora: c.iaLiberada && esperando };
       }
+      case "agendar_reativacao": {
+        const c = cli(ent.contato_id);
+        return agendarReativacao(c.id, String(ent.quando || "").trim(), ent.instrucao);
+      }
       case "acao_do_dia": {
         const texto = String(ent.texto || "").trim();
         const dias = Math.min(30, Math.max(1, Number(ent.dias) || 1));
@@ -2272,6 +2307,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
 - Use só o que está no contexto e nas ferramentas. Não invente cliente, preço nem conversa.
 - Toda ordem que muda o CRM (cancelar venda, mudar fase, valor, nome, agenda, liberar IA...) só está feita depois que a ferramenta respondeu ok. Nunca diga que fez algo sem ter usado a ferramenta. Se não existe ferramenta para o que ele pediu, diga que não consegue fazer por aqui e que ele pode fazer no CRM.
 - "Cancela a venda do João" = cancelar_venda. Cancelar só um compromisso = cancelar_compromisso.
+- "Reative o João amanhã às 15h", "chama a Ana sexta 10h", "pergunta pro Pedro às 18h como ficou": agendar_reativacao com a data e a hora certas (use a data de hoje do contexto para entender "amanhã", "sexta"...). Sem hora dita, pergunte a hora. "Reative agora" = mandar_para_cliente.
 - Responda curto, como um braço direito de confiança no WhatsApp: diga em uma ou duas linhas o que você fez, ou responda a pergunta dele. Se não deu para fazer, diga por quê. Sem markdown além de *negrito*.`;
     const mensagens = [{ role: "user", content: [{ type: "text", text: `${contextoDono()}\n\n${historico ? `# Conversa recente com o dono\n${historico}\n\n` : ""}# Mensagem nova do dono\n${t}` }] }];
     const tools = ferramentasDono();
@@ -2338,6 +2374,6 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, agendarReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }
