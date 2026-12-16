@@ -2182,6 +2182,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       { name: "cancelar_compromisso", strict: true, description: "Cancela um compromisso da agenda (retirada, entrega, orçamento, visita...).", input_schema: obj({ compromisso_id: "string", motivo: "string" }) },
       { name: "liberar_ia", strict: true, description: "Libera (ou bloqueia de novo) a IA para falar sozinha com um cliente que está fora da regra (cliente antigo, ou novo que não veio de anúncio). Liberado, a IA já responde o que estiver esperando.", input_schema: obj({ contato_id: "string", liberar: "boolean" }) },
       { name: "agendar_reativacao", strict: true, description: "Agenda uma reativação para um cliente num dia e hora (ex.: \"reative o João amanhã às 15h\"). Na hora, a IA relê a conversa, entende onde a negociação parou e manda uma mensagem perguntando sobre ela. Com quando vazio, cancela a reativação agendada desse cliente.", input_schema: obj({ contato_id: "string", quando: "string", instrucao: "string" }, { contato_id: "id do cliente (da lista de clientes)", quando: "Data e hora no horário de Brasília, no formato AAAA-MM-DDTHH:MM (ex.: amanhã às 15h). Vazio = cancelar.", instrucao: "O que o dono quer que a mensagem pergunte ou diga, ou vazio" }) },
+      { name: "pausar_followups", strict: true, description: "Para (ou retoma) TODOS os disparos de follow-up: rodadas automáticas, reativações agendadas e pós-venda. Ex.: \"para os follow-ups\", \"segura os disparos\", \"pode voltar os follow-ups\".", input_schema: obj({ parar: "boolean" }) },
       { name: "acao_do_dia", strict: true, description: "Define a ação do dia: a oferta real que a IA usa na abordagem e no follow-up do dia seguinte (ex.: iPhone 13 128GB por R$ 1.899 só hoje e amanhã). Texto vazio apaga a ação.", input_schema: obj({ texto: "string", dias: "integer" }, { texto: "A oferta, curta e com o valor", dias: "Quantos dias vale, contando hoje (1 = só hoje, 2 = hoje e amanhã)" }) },
       { name: "ensinar_ia", strict: true, description: "Guarda uma regra nova nas instruções da IA vendedora: preço, política, jeito de vender, produto que chegou ou acabou.", input_schema: obj({ regra: "string" }, { regra: "A regra, curta e clara, ex.: o iPhone 13 128GB seminovo agora é R$ 2.599" }) },
       { name: "ver_conversa", strict: true, description: "Mostra as últimas mensagens de uma conversa com cliente.", input_schema: obj({ contato_id: "string" }) },
@@ -2332,6 +2333,12 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       case "agendar_reativacao": {
         const c = cli(ent.contato_id);
         return agendarReativacao(c.id, String(ent.quando || "").trim(), ent.instrucao);
+      }
+      case "pausar_followups": {
+        S.config.followup = { ...S.config.followup, parado: Boolean(ent.parar) };
+        salvar("config");
+        registrar(ent.parar ? "Follow-ups PARADOS pelo dono (WhatsApp)." : "Follow-ups retomados pelo dono (WhatsApp).");
+        return { ok: true, followups: ent.parar ? "parados" : "ligados" };
       }
       case "acao_do_dia": {
         const texto = String(ent.texto || "").trim();

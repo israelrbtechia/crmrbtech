@@ -1412,7 +1412,7 @@ async function fazerFollowup(c, e = estadoFollowup(c)) {
 let verificandoFU = false;
 /** Roda a cada minuto enquanto o app está aberto. */
 async function verificarFollowups() {
-  if (verificandoFU || !S.config.followup.ativo) return;
+  if (verificandoFU || !S.config.followup.ativo || S.config.followup.parado) return;
   verificandoFU = true;
   try {
     // Outro aparelho aberto já cuida dos follow-ups (ou a nuvem não respondeu): não faz nada agora.
@@ -1503,7 +1503,7 @@ function contadores() {
   return {
     conversas: S.contatos.reduce((n, c) => n + (c.naoLidas || 0) + (S.conv[c.id]?.rascunho ? 1 : 0), 0),
     aprovacoes: S.aprovacoes.filter((a) => a.status === "pendente").length,
-    followup: S.config.followup.agente !== false ? S.contatos.filter((c) => N.estadoCadencia(c).situacao === "devido").length : 0,
+    followup: S.config.followup.agente !== false && !S.config.followup.parado ? S.contatos.filter((c) => N.estadoCadencia(c).situacao === "devido").length : 0,
   };
 }
 function renderNav() {
@@ -1851,7 +1851,9 @@ TELAS.followup = () => {
   const porEtapa = etapas.map((d, i) => lista.filter((x) => ["devido", "agendado"].includes(x.e.situacao) && x.e.n === i).sort((a, b) => (a.e.devido || 0) - (b.e.devido || 0)));
   return `${cab("Follow-up", `A IA relê a conversa, entende em que ponto a negociação parou e retoma do ponto certo: ${etapas.map(NOME_ETAPA).join(", ")} sem o cliente responder.`,
     `<span class="pill"><span class="ponto ${f.agente !== false ? "ok" : "alerta"}"></span>${f.agente !== false ? `Automático ligado · envia sozinho às ${esc(f.horarios || "10:00, 14:00, 18:00")}` : "Automático desligado"}</span>
+     ${f.parado ? `<button class="btn ok" data-a="fu-parar" data-v="0">${ICONES.play}Retomar follow-ups</button>` : `<button class="btn perigo" data-a="fu-parar" data-v="1">${ICONES.pausa}Parar follow-ups</button>`}
      <button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button><button class="btn prim" data-a="fu-rodada-ontem" title="A IA relê as conversas de ontem que não fecharam e manda o follow-up agora">${ICONES.atualizar}Rodada de ontem</button>`)}
+  ${f.parado ? `<div class="aviso" style="margin-bottom:14px;border-color:var(--erro);background:rgba(255,107,107,.08)"><b>Follow-ups PARADOS.</b> Nenhum follow-up, reativação agendada ou pós-venda sai até você tocar em <b>Retomar follow-ups</b>. O atendimento normal (responder clientes) continua.</div>` : ""}
   <div class="grade kpis">
     ${kpi("relogio", "Para enviar agora", devidos.length, "saem na próxima rodada", { destaque: devidos.length })}
     ${kpi("agenda", "Próximos 7 dias", agendados.length, "já programados")}
@@ -2520,6 +2522,7 @@ function guardarOfertaRep() {
 async function enviarRepescagem() {
   const r = repescagem;
   if (!r?.marcados.size) return toast("Marque pelo menos um cliente.", "erro");
+  if (S.config.followup.parado) return toast("Os follow-ups estão parados. Retome na aba Follow-up primeiro.", "erro");
   guardarOfertaRep(); salvar("config");
   const oferta = S.config.repescagem?.oferta || "";
   const itens = r.itens.filter((it) => r.marcados.has(it.id));
@@ -2549,6 +2552,7 @@ ACOES["filtro-funil"] = (el) => { filtroFunil = el.dataset.v; render(); };
 ACOES["fu-agora"] = async (el) => {
   const c = contato(el.dataset.id);
   if (!iaPronta()) return toast(avisoIa(), "erro");
+  if (S.config.followup.parado) return toast("Os follow-ups estão parados. Toque em Retomar follow-ups primeiro.", "erro");
   if (S.config.followup.agente !== false) {
     const e = N.estadoCadencia(c);
     if (e.situacao === "cliente-esperando") return toast("O cliente está esperando resposta: responda a conversa em vez de fazer follow-up.", "erro");
@@ -2606,8 +2610,17 @@ function foraDoHorarioFU() {
   const abre = naJanela(new Date());
   return abre - Date.now() > 60e3 ? abre : null;
 }
+ACOES["fu-parar"] = (el) => {
+  const parar = el.dataset.v === "1";
+  S.config.followup = { ...S.config.followup, parado: parar };
+  salvar("config");
+  registrar(parar ? "Follow-ups PARADOS pelo dono (CRM)." : "Follow-ups retomados pelo dono (CRM).");
+  toast(parar ? "Follow-ups parados: nenhum disparo sai até você retomar." : "Follow-ups retomados.", "ok");
+  render();
+};
 ACOES["fu-rodada-ontem"] = () => {
   if (!iaPronta()) return toast(avisoIa(), "erro");
+  if (S.config.followup.parado) return toast("Os follow-ups estão parados. Toque em Retomar follow-ups primeiro.", "erro");
   const lista = conversasDeOntem();
   const abre = foraDoHorarioFU();
   if (!lista.length) return toast("Nenhuma conversa de ontem para retomar: quem conversou ontem já fechou, já recebeu follow-up ou está fora da regra.", "ok");
