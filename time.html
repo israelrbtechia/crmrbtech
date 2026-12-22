@@ -218,7 +218,7 @@ async function renovar() {
 }
 async function api(metodo, corpo) {
   for (let tentativa = 0; tentativa < 2; tentativa++) {
-    const r = await fetch("/api/time", { method: metodo, headers: { "content-type": "application/json", "x-crm-sessao": sessao?.access_token || "" }, body: corpo ? JSON.stringify(corpo) : undefined });
+    const r = await fetch("/api/modo?alvo=time", { method: metodo, headers: { "content-type": "application/json", "x-crm-sessao": sessao?.access_token || "" }, body: corpo ? JSON.stringify(corpo) : undefined });
     if (r.status === 401 && tentativa === 0 && (await renovar())) continue;
     const d = await r.json().catch(() => ({}));
     if (r.status === 401) { sair(); throw new Error("Entre de novo."); }

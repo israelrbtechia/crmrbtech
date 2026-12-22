@@ -20,7 +20,7 @@
     "api/rotina.js": {
       "maxDuration": 300
     },
-    "api/time.js": {
+    "api/modo.js": {
       "maxDuration": 300
     }
   },
