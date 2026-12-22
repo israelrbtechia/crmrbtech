@@ -698,7 +698,7 @@ export function criarNucleo(S, ctx = {}) {
   - Quem vem de anúncio e não disse o aparelho: pergunte de um jeito natural e curto ("Qual iPhone do anúncio tu viu?"), nunca "qual o modelo e o armazenamento do aparelho desse anúncio".
   - "Fechou!", "Fechado!" e "Show, fechado!" só quando o cliente confirmou que vai levar. Antes disso, comece respondendo o que ele perguntou.
   - Termine com UMA pergunta concreta que leve ao próximo passo (ex.: "Quer que eu já separe o preto pra ti?", "Prefere retirar na loja ou receber em casa?"), nunca com frase vaga como "já vejo a melhor forma de a gente fechar".
-  - Mensagens CURTAS, como gente no WhatsApp: no máximo 3 frases curtas por resposta (somando as mensagens). Se precisar, quebre em até 2 mensagens com ---. Nunca mande bloco de texto. No máximo 1 emoji por mensagem.
+  - Mensagens CURTAS, como gente no WhatsApp: a resposta inteira (somando as mensagens) tem no máximo 3 a 4 linhas de WhatsApp, uns 220 caracteres. Se precisar, quebre em até 2 mensagens com ---. Nunca mande bloco de texto. No máximo 1 emoji por mensagem. Exceção: a chave Pix, os benefícios da loja e o menu vão como estão.
   - Nunca fale das suas limitações ("não consigo abrir o link", "não vejo o anúncio", "sistema", "aqui não aparece"). Se o cliente mandou link de anúncio, do Marketplace ou do Instagram, siga pelo que ele escreveu e, se precisar, pergunte de um jeito natural ("Qual modelo te chamou atenção?").
   - Nunca cite outras pessoas confirmando ou decidindo: dono, chefe, gerente, "pessoal da loja", equipe, "pedido de confirmação". Para confirmar estoque ou qualquer informação, diga UMA vez só "Só um minutinho que já confirmo 👊" e não repita isso nas mensagens seguintes. Nunca diga que não tem a informação, que não sabe ou que pediu para alguém.
   - Enquanto espera a confirmação de estoque ou de uma decisão, não ofereça outra opção com preço e detalhes, a não ser que o cliente peça.
@@ -1657,6 +1657,78 @@ culpa_nossa: true quando a loja deixou escapar (não respondeu, demorou, não pa
   }
 
 
+
+  // ---------------------------------------------------------------- time comercial: estrategista e separador de vendas
+  /** Objeção de preço ("tá caro", "vi mais barato", "fora do orçamento"). */
+  const RE_CARO = /\b(t[aá]|est[aá]|ficou|achei|meio|muito|bem|mt|mto|bem|um pouco)\s+(caro|salgad[oa]|puxad[oa]|alt[oa]|pesad[oa])\b|\bcaro demais\b|\bcar[ií]ssimo\b|\bvi mais barato\b|\bmais barato (em|na|no|l[aá]|ali)\b|fora do (meu )?or[cç]amento|\bn[aã]o (tenho|d[aá]) (esse|tudo isso)\b/i;
+  const SCHEMA_ESTRATEGIA = { type: "object", additionalProperties: false, required: ["motivos", "pergunta"], properties: { motivos: { type: "array", items: { type: "string" } }, pergunta: { type: "string" } } };
+  /** Responsável de estratégia comercial: o cliente achou caro -> lê a conversa e entrega os melhores motivos (verdadeiros) para comprar. */
+  async function estrategiaComercial(contatoId) {
+    const c = contato(contatoId);
+    if (!c) return null;
+    const conversaTxt = mensagensReais(contatoId).slice(-25).map((m) => `${{ cliente: "CLIENTE", ia: "LOJA", dono: "LOJA (dono)" }[m.de] || m.de}: ${cortar(m.texto || "", 400)}`).join("\n");
+    const r = await chamar({
+      model: S.config.time?.modeloEstrategia || "claude-opus-5-5",
+      system: `Você é o responsável de estratégia comercial da ${S.config.marca.nome}. O cliente desta conversa achou caro. Leia a conversa e os dados reais da loja abaixo e entregue para a vendedora os 3 melhores motivos para ESTE cliente comprar agora nesta loja, ligados ao que ele disse (uso, aparelho atual, forma de pagamento). Use só fatos reais: garantia, procedência, bateria, condição no Pix, parcelamento, usado na troca, entrega, benefícios, ação do dia. Nunca invente desconto, brinde, estoque ou prazo, nunca fale mal de outra loja e não ofereça baixar o preço (desconto só o dono libera). Cada motivo com até 15 palavras. E uma pergunta curta de fechamento.
+
+# Dados da loja
+${promptSistema()}`,
+      messages: [{ role: "user", content: conversaTxt || "(sem conversa)" }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_ESTRATEGIA } },
+    });
+    if (r.stop_reason !== "end_turn") return null;
+    let d;
+    try { d = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join("")); } catch { return null; }
+    const motivos = (d.motivos || []).map((m) => cortar(String(m), 140)).filter(Boolean).slice(0, 3);
+    if (!motivos.length) return null;
+    c.estrategia = { em: agoraISO(), motivos, pergunta: cortar(d.pergunta || "", 140) };
+    conversa(contatoId).notas.push(`ESTRATÉGIA COMERCIAL (o responsável de estratégia leu a conversa): o cliente achou caro. Use 1 ou 2 destes motivos, do seu jeito, em no máximo 3 a 4 linhas, e termine com a pergunta. Não baixe o preço por conta própria.\n${motivos.map((m) => `- ${m}`).join("\n")}\nPergunta: ${c.estrategia.pergunta}`);
+    evento(contatoId, `🧠 Estratégia comercial: ${motivos[0]}`);
+    salvar("contatos", `conv:${contatoId}`);
+    return c.estrategia;
+  }
+  const SCHEMA_FECHADAS = {
+    type: "object", additionalProperties: false, required: ["itens"],
+    properties: { itens: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "fechou", "produto", "valor", "quando", "motivo"], properties: { id: { type: "string" }, fechou: { type: "boolean" }, produto: { type: "string" }, valor: { type: "number" }, quando: { type: "string" }, motivo: { type: "string" } } } } },
+  };
+  /** Separador de vendas: relê as conversas dos últimos N dias e marca como Fechado quem comprou (vai para o pós-venda no Follow-up). */
+  async function separarVendasFechadas(dias = 10) {
+    const limite = Date.now() - dias * 864e5;
+    const lista = S.contatos.filter((c) => !c.teste && !["fechado", "posvenda"].includes(c.estagio) && !["fornecedor", "pessoal"].includes(c.categoria)
+      && mensagensReais(c.id).some((m) => m.de === "cliente") && mensagensReais(c.id).some((m) => new Date(m.em) >= limite));
+    const achados = [];
+    for (let i = 0; i < lista.length; i += 10) {
+      const lote = lista.slice(i, i + 10);
+      const texto = lote.map((c) => `## id ${c.id} · ${nomeCli(c)}\n${mensagensReais(c.id).slice(-25).map((m) => `[${dataHora(m.em)}] ${{ cliente: "CLIENTE", ia: "LOJA (IA)", dono: "LOJA (dono)" }[m.de] || m.de}: ${cortar(m.texto || "", 250)}`).join("\n")}`).join("\n\n");
+      const r = await chamar({
+        system: `Você confere, para a ${S.config.marca.nome} (loja de iPhones e celulares), se a venda FECHOU em cada conversa. Fechou quando: o cliente confirmou que vai levar E combinou pagamento, retirada ou entrega; ou há recibo, nota, comprovante ou PDF de venda; ou ele disse que já pagou ou que já pegou o aparelho; ou agradeceu pela compra. NÃO fechou: só perguntou preço, "vou pensar", sumiu, pediu reserva sem confirmar, ou é conserto/orçamento sem aprovação. Na dúvida, fechou=false.
+produto: o aparelho vendido, curto. valor: o valor da venda em reais (0 se não aparece). quando: a data da venda no formato AAAA-MM-DD (a data da mensagem que confirma). motivo: uma frase curta com a prova.`,
+        messages: [{ role: "user", content: texto }],
+        output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_FECHADAS } },
+      });
+      if (r.stop_reason !== "end_turn") continue;
+      let dados;
+      try { dados = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join("")); } catch { continue; }
+      for (const d of dados.itens || []) {
+        const c = lote.find((x) => x.id === d.id);
+        if (!c || !d.fechou) continue;
+        const m = String(d.quando || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+        const ult = mensagensReais(c.id).at(-1)?.em || agoraISO();
+        const em = m ? deBR(+m[1], +m[2], +m[3], 12, 0).toISOString() : ult;
+        mudarEstagio(c, "fechado", "ia");
+        c.fechadoEm = em < ult ? em : ult;
+        if (!Number(c.valor) && Number(d.valor) > 0) c.valor = Number(d.valor);
+        if (!c.interesse && d.produto) c.interesse = cortar(d.produto, 80);
+        c.temperatura = "quente";
+        c.fechadoPorIA = { em: agoraISO(), motivo: cortar(d.motivo || "", 160) };
+        evento(c.id, `🧾 Venda fechada (separador do time comercial): ${cortar(d.motivo || d.produto || "", 120)}`);
+        achados.push({ id: c.id, nome: nomeCli(c), produto: d.produto, valor: Number(d.valor) || 0, quando: c.fechadoEm });
+      }
+      salvar("contatos");
+    }
+    return { relidas: lista.length, achados };
+  }
+
   // ---------------------------------------------------------------- releitura: a IA realoca os contatos
   const PISTAS_ANUNCIO = `Sinais de que veio de tráfego pago (anúncio no Instagram, Facebook, Marketplace, TikTok ou Google), mesmo sem mensagem pronta: fala em "anúncio", "post", "story", "vídeo", "vi no insta/face"; pergunta direto por um aparelho e preço como quem viu uma oferta ("esse 13 ainda tem?", "quanto tá o 14?", "valor?", "ainda disponível?", "tem esse?"); cita uma promoção ou um preço que a loja anunciou; manda print ou link de anúncio; número novo que já chega querendo comprar um aparelho específico, sem dizer que é cliente, conhecido ou indicação.
 Sinais de que NÃO veio de anúncio: já é cliente ("comprei aí", "sou cliente"), indicação ("fulano me passou teu número"), conhecido do dono, assunto pessoal, fornecedor, ou quem só quer conserto e já conhece a loja.`;
@@ -1951,6 +2023,15 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     const partes = partesDoTexto(texto).filter((p) => !MARCA_AUDIO.test(p));
     for (const p of partes) if (semTagsDeVoz(p).length > 320) problemas.push(`mensagem longa demais (${semTagsDeVoz(p).length} letras; máximo 2 frases curtas por mensagem)`);
     if (partesDoTexto(texto).length > 3) problemas.push(`mensagens demais de uma vez (${partesDoTexto(texto).length}; máximo 3)`);
+    {
+      // Regra do time comercial: no máximo 3 a 4 linhas por resposta (a chave Pix e os benefícios da loja não contam).
+      const ben = String(S.siteDados?.chat?.beneficios || "").split("\n").map((l) => l.trim()).find((l) => l.length > 6) || "";
+      const pix = String(S.config.loja?.pixChave || "");
+      const conta = partes.filter((p) => !(pix && p.includes(pix)) && !(ben && p.includes(ben))).map((p) => semTagsDeVoz(p));
+      const total = conta.join(" ").length;
+      const linhas = conta.reduce((n, p) => n + p.split("\n").filter((l) => l.trim()).length, 0);
+      if (total > 240 || linhas > 5) problemas.push(`resposta longa demais (${total} letras, ${linhas} linhas): no máximo 3 a 4 linhas de WhatsApp, uns 220 caracteres no total`);
+    }
     for (const [re, motivo] of PROIBIDAS) if (re.test(texto)) problemas.push(motivo);
     // Mensagem de retomada (follow-up, reativação, repescagem): curta, sem repetir e sem inventar.
     const notasConv = S.conv[contatoId]?.notas || [];
@@ -1959,7 +2040,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       const ditos = new Set((S.conv[contatoId]?.mensagens || []).filter((m) => m.de === "ia" || m.de === "dono").slice(-3).flatMap((m) => valores(m.texto)));
       const repetidos = valores(texto).filter((v) => ditos.has(v));
       if (repetidos.length) problemas.push("follow-up repetiu preço que a loja já mandou; traga algo novo (fotos, ajuda para escolher, um benefício ainda não dito) sem repetir valores");
-      if (semTagsDeVoz(texto).length > 260) problemas.push(`follow-up longo demais (${semTagsDeVoz(texto).length} letras); no máximo 2 frases curtas`);
+      if (semTagsDeVoz(texto).length > 240) problemas.push(`follow-up longo demais (${semTagsDeVoz(texto).length} letras); no máximo 2 frases curtas`);
       const clienteFalouPensar = (S.conv[contatoId]?.mensagens || []).some((m) => m.de === "cliente" && /pensar|pensando|ver com|te falo|te aviso|depois/i.test(m.texto || ""));
       if (/passando (pra|para|aqui)|s[oó] passando/i.test(texto) || (!clienteFalouPensar && /conseguiu pensar|j[aá] pensou|pensou melhor|pensar no/i.test(texto)))
         problemas.push("follow-up com frase pronta ou inventando que o cliente ia pensar; retome do fato real da conversa");
@@ -1989,6 +2070,10 @@ ${linhas.join("\n")}`;
     try {
       for (let rodada = 0; ; rodada++) {
         const novas = conv.mensagens.filter((m) => m.de === "cliente" && !m.naIA && !m.automatica);
+        if (rodada === 0 && S.config.time?.estrategista !== false && novas.some((m) => RE_CARO.test(m.texto || "")) && (!c.estrategia || Date.now() - new Date(c.estrategia.em) > 30 * 60e3)) {
+          // Objeção de preço: o responsável de estratégia comercial lê a conversa e passa os motivos para a vendedora.
+          try { await estrategiaComercial(contatoId); } catch (e) { evento(contatoId, `⚠️ Estratégia comercial não respondeu (${e.message}).`, { erro: true }); }
+        }
         const notas = [...conv.notas];
         if (!novas.length && !notas.length) return { texto: "", nada: true };
         const sistema = promptSistema();
@@ -2479,6 +2564,6 @@ ${linhas.join("\n")}`;
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estrategiaComercial, separarVendasFechadas, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

@@ -19,6 +19,9 @@
     },
     "api/rotina.js": {
       "maxDuration": 300
+    },
+    "api/time.js": {
+      "maxDuration": 300
     }
   },
   "headers": [

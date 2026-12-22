@@ -1619,7 +1619,7 @@ TELAS.painel = () => {
   const passo = ([ok, txt, onde, v]) => `<div class="passo ${ok ? "feito" : ""}"><span class="bola">${ok ? ICONES.check : ""}</span><div class="espaco"><div>${esc(txt)}</div>${ok ? "" : `<div class="suave peq">${esc(onde)}</div>`}</div>${ok ? "" : `<button class="btn pq" data-a="ir" data-v="${v}">Abrir</button>`}</div>`;
   return `
   ${cab(`${saud}${cfg.dono.nome ? `, ${esc(cfg.dono.nome.split(" ")[0])}` : ""}`, new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (x) => x.toUpperCase()),
-    `${pillModo()}<button class="btn" data-a="cliente-teste">${ICONES.mais}Simular cliente</button>`)}
+    `${pillModo()}<a class="btn" href="/time" target="_blank" rel="noopener" title="O prédio com os agentes de IA do time comercial">🏢 Time comercial</a><button class="btn" data-a="cliente-teste">${ICONES.mais}Simular cliente</button>`)}
   <div class="grade kpis">
     ${kpi("aprovacoes", "Aprovações", pend.length, pend.length ? "esperando você" : "nada pendente", { ir: "aprovacoes", destaque: pend.length })}
     ${kpi("agenda", "Agenda hoje", hoje.length, hoje.length ? `próximo às ${hoje[0].inicio.slice(11, 16)}` : "agenda livre", { ir: "agenda" })}
