@@ -21,7 +21,7 @@ export async function POST(request) {
   if (ehTime(request)) {
     const { acao, valor } = await request.json().catch(() => ({}));
     if (["parar-fu", "retomar-fu", "estrategista"].includes(acao)) return Response.json(await configTime(acao, valor));
-    if (!["etiquetar", "separar", "reler"].includes(acao)) return Response.json({ erro: "Ação inválida." }, { status: 400 });
+    if (!["etiquetar", "separar", "reler", "followup"].includes(acao)) return Response.json({ erro: "Ação inválida." }, { status: 400 });
     waitUntil(acaoTime(acao).catch((e) => console.error("time:", e)));
     return Response.json({ ok: true, iniciado: acao });
   }

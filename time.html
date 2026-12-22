@@ -3,67 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRMY · Time comercial</title>
-<meta name="theme-color" content="#0b1020">
+<title>RB Tech · Time comercial</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="/marca/rbtech-logo.png">
 <link rel="apple-touch-icon" href="/icone-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="CRMY Time">
+<meta name="apple-mobile-web-app-title" content="RB Tech Time">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root { --fundo: #0b1020; --sup: #141a2e; --borda: #263052; --texto: #eef1f8; --suave: #9aa3bd; --verde: #1fe27a; --amarelo: #ffd60a; --erro: #ff6b6b; color-scheme: dark; }
+:root { --am: #ffd60a; --am2: #f5b800; --preto: #0b0b0b; --fach: #151515; --sup: #161616; --borda: #2a2a2a; --texto: #f2f2f2; --suave: #a3a3a3; --verde: #1fe27a; --erro: #ff6b6b; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
-body { background: var(--fundo); color: var(--texto); font: 14.5px/1.45 "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { background: #070707; color: var(--texto); font: 14.5px/1.45 "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
-a { color: var(--amarelo); }
 
 /* topo */
-.topo { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--borda); background: rgba(11,16,32,.9); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(8px); flex-wrap: wrap; }
-.topo h1 { font-size: 1.05rem; margin: 0; font-weight: 800; letter-spacing: -.01em; }
-.topo .sub { color: var(--suave); font-size: .8rem; }
+.topo { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 2px solid var(--am); background: #0b0b0b; position: sticky; top: 0; z-index: 20; flex-wrap: wrap; }
+.topo img { height: 34px; }
+.topo h1 { font-size: 1rem; margin: 0; font-weight: 800; }
+.topo .sub { color: var(--suave); font-size: .78rem; }
 .topo .espaco { flex: 1; }
-.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; background: var(--sup); border: 1px solid var(--borda); font-size: .78rem; font-weight: 600; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; background: #161616; border: 1px solid var(--borda); font-size: .78rem; font-weight: 700; }
 .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 3px rgba(31,226,122,.18); }
-.ponto.cinza { background: #6b7280; box-shadow: none; }
+.ponto.cinza { background: #6b6b6b; box-shadow: none; }
 .link { color: var(--suave); background: none; border: 0; cursor: pointer; text-decoration: underline; font-size: .85rem; }
 
-/* cena */
-.cena { max-width: 1100px; margin: 0 auto; padding: 22px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-.ceu { position: relative; border-radius: 22px; padding: 26px 22px 0; background: linear-gradient(180deg, #1d2b5a 0%, #2b3f7d 45%, #4a5fa3 100%); overflow: hidden; border: 1px solid var(--borda); }
-.ceu.noite { background: linear-gradient(180deg, #050816 0%, #0d1638 55%, #1a2550 100%); }
-.ceu .astro { position: absolute; top: 18px; right: 26px; width: 46px; height: 46px; border-radius: 50%; background: #ffe37a; box-shadow: 0 0 40px rgba(255,227,122,.6); }
-.ceu.noite .astro { background: #e8ecff; box-shadow: 0 0 30px rgba(232,236,255,.45); }
-.nuvem { position: absolute; height: 14px; background: rgba(255,255,255,.75); border-radius: 4px; animation: nuvem 60s linear infinite; }
-.nuvem::before, .nuvem::after { content: ""; position: absolute; background: inherit; border-radius: 4px; }
-.nuvem::before { width: 40%; height: 14px; top: -10px; left: 20%; }
-.nuvem::after { width: 30%; height: 10px; top: -6px; left: 55%; }
-.ceu.noite .nuvem { opacity: .18; }
-@keyframes nuvem { from { transform: translateX(-160px); } to { transform: translateX(1200px); } }
+.cena { max-width: 1180px; margin: 0 auto; padding: 18px 14px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
 
-.predio { position: relative; margin: 30px auto 0; max-width: 760px; background: #39405e; border: 6px solid #262b44; border-bottom: 0; border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
-.letreiro { position: absolute; top: -30px; left: 50%; transform: translateX(-50%); background: #111; border: 3px solid #262b44; border-radius: 8px; padding: 3px 14px; font-weight: 800; font-size: .82rem; letter-spacing: .06em; color: var(--amarelo); white-space: nowrap; box-shadow: 0 0 18px rgba(255,214,10,.35); }
-.andar { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 0; border-bottom: 6px solid #262b44; min-height: 150px; }
-.sala { position: relative; background: linear-gradient(180deg, #cfe3f7 0%, #b9d0ea 70%, #8fa6c4 70%, #8fa6c4 100%); border-right: 6px solid #262b44; overflow: hidden; }
-.ceu.noite .sala { background: linear-gradient(180deg, #e9d9a6 0%, #d8c690 70%, #8c7c55 70%, #8c7c55 100%); }
-.sala .placa { position: absolute; top: 6px; left: 6px; font-size: .62rem; font-weight: 800; background: rgba(0,0,0,.55); color: #fff; padding: 1px 6px; border-radius: 4px; letter-spacing: .04em; }
-.sala .mesa { position: absolute; bottom: 18px; left: 62px; width: 96px; height: 12px; background: #7a4b2a; border-radius: 2px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
-.sala .mesa::after { content: ""; position: absolute; left: 8px; right: 8px; top: 12px; height: 18px; border-left: 6px solid #5c3820; border-right: 6px solid #5c3820; }
-.sala .tela { position: absolute; bottom: 30px; left: 92px; width: 54px; height: 38px; background: #1b1f2e; border: 4px solid #2c3247; border-radius: 4px; }
-.sala .tela::after { content: ""; position: absolute; bottom: -12px; left: 18px; width: 10px; height: 8px; background: #2c3247; }
-.sala .tela i { position: absolute; left: 5px; height: 3px; background: #4ade80; border-radius: 2px; opacity: .25; }
-.sala .tela i:nth-child(1) { top: 6px; width: 30px; } .sala .tela i:nth-child(2) { top: 13px; width: 22px; } .sala .tela i:nth-child(3) { top: 20px; width: 34px; }
-.trabalhando .tela { box-shadow: 0 0 16px rgba(74,222,128,.45); }
-.trabalhando .tela i { opacity: 1; animation: linhas 1s steps(4) infinite; }
-.trabalhando .tela i:nth-child(2) { animation-delay: .25s; } .trabalhando .tela i:nth-child(3) { animation-delay: .5s; }
+/* céu e cidade */
+.ceu { position: relative; border-radius: 20px; padding: 70px 18px 0; background: linear-gradient(180deg, #7cc4ff 0%, #b5ddff 60%, #e9f4ff 100%); overflow: hidden; border: 1px solid var(--borda); }
+.ceu.noite { background: linear-gradient(180deg, #03040c 0%, #0b1430 60%, #18234a 100%); }
+.astro { position: absolute; top: 18px; right: 30px; width: 44px; height: 44px; border-radius: 50%; background: #ffe066; box-shadow: 0 0 40px rgba(255,224,102,.7); }
+.ceu.noite .astro { background: #eef1ff; box-shadow: 0 0 26px rgba(238,241,255,.5); }
+.estrela { position: absolute; width: 3px; height: 3px; background: #fff; opacity: 0; }
+.ceu.noite .estrela { opacity: .8; animation: brilho 3s infinite; }
+@keyframes brilho { 50% { opacity: .2; } }
+.nuvem { position: absolute; height: 14px; background: rgba(255,255,255,.9); border-radius: 3px; animation: nuvem 80s linear infinite; }
+.nuvem::before { content: ""; position: absolute; width: 45%; height: 12px; top: -9px; left: 22%; background: inherit; border-radius: 3px; }
+.ceu.noite .nuvem { opacity: .12; }
+@keyframes nuvem { from { transform: translateX(-180px); } to { transform: translateX(1300px); } }
+.cidade { position: absolute; left: 0; right: 0; bottom: 34px; height: 260px; display: flex; align-items: flex-end; gap: 6px; padding: 0 6px; opacity: .55; }
+.cidade i { flex: 1; background: #5f7fa6; border-radius: 2px 2px 0 0; }
+.ceu.noite .cidade i { background: #1e2a4d; }
+
+/* prédio RB Tech */
+.predio { position: relative; z-index: 2; margin: 0 auto; max-width: 820px; background: var(--fach); border: 8px solid #0b0b0b; border-bottom: 0; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+.predio::before, .predio::after { content: ""; position: absolute; top: 0; bottom: 0; width: 10px; background: repeating-linear-gradient(180deg, var(--am) 0 18px, #0b0b0b 18px 36px); }
+.predio::before { left: -18px; } .predio::after { right: -18px; }
+.cobertura { position: relative; background: #0b0b0b; padding: 10px 16px 12px; display: flex; align-items: center; justify-content: center; gap: 14px; border-bottom: 6px solid var(--am); }
+.cobertura img { height: 74px; filter: drop-shadow(0 0 14px rgba(255,214,10,.55)); }
+.cobertura .nome-predio { font-weight: 900; font-size: 1.05rem; letter-spacing: .14em; color: var(--am); text-shadow: 0 0 12px rgba(255,214,10,.5); }
+.cobertura .nome-predio small { display: block; color: #d4d4d4; font-size: .62rem; letter-spacing: .2em; font-weight: 700; text-shadow: none; }
+.antena { position: absolute; top: -46px; left: 50%; width: 4px; height: 46px; background: #0b0b0b; }
+.antena::after { content: ""; position: absolute; top: -8px; left: -4px; width: 12px; height: 12px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 12px #ff3b3b; animation: pisca 1.6s infinite; }
+@keyframes pisca { 50% { opacity: .25; } }
+
+.andar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); border-bottom: 6px solid #0b0b0b; position: relative; }
+.andar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; background: var(--am); opacity: .9; }
+.escritorio { position: relative; min-height: 178px; height: 100%; overflow: hidden; background: linear-gradient(180deg, var(--parede, #e9e4da) 0 72%, var(--piso, #9b8a72) 72% 100%); border-right: 6px solid #0b0b0b; }
+.ceu.noite .escritorio { filter: brightness(.92); }
+.escritorio .rodape-sala { position: absolute; left: 0; right: 0; top: 72%; height: 5px; background: rgba(0,0,0,.18); }
+.placa-andar { position: absolute; top: 8px; left: 8px; z-index: 6; font-size: .62rem; font-weight: 900; letter-spacing: .06em; background: #0b0b0b; color: var(--am); padding: 2px 7px; border-radius: 4px; }
+/* janela com a cidade */
+.janela { position: absolute; top: 14px; right: 16px; width: 86px; height: 58px; border: 5px solid #2b2b2b; border-radius: 3px; background: linear-gradient(180deg, #8fd0ff, #d9efff); overflow: hidden; }
+.ceu.noite .janela { background: linear-gradient(180deg, #0a1230, #1b2a5c); }
+.janela::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; background: #2b2b2b; }
+.janela::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 22px; background: linear-gradient(90deg, #5d7898 0 14%, transparent 14% 18%, #4d6585 18% 38%, transparent 38% 42%, #6a85a5 42% 62%, transparent 62% 66%, #556d8e 66% 100%); }
+/* porta do escritório com o nome */
+.porta { position: absolute; bottom: 28%; right: 116px; width: 44px; height: 92px; background: #6b4a2b; border: 4px solid #3d2a17; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.porta::after { content: ""; position: absolute; right: 5px; top: 46px; width: 5px; height: 5px; border-radius: 50%; background: var(--am); }
+.porta .plaquinha { position: absolute; top: 8px; left: -16px; right: -16px; white-space: nowrap; background: #0b0b0b; color: var(--am); font-size: .5rem; font-weight: 800; text-align: center; padding: 2px 0; border-radius: 2px; line-height: 1.1; }
+/* mesa de trabalho */
+.mesa { position: absolute; bottom: 24%; left: 64px; width: 104px; height: 12px; background: #3b3b3b; border-top: 3px solid var(--am); }
+.mesa::after { content: ""; position: absolute; left: 8px; right: 8px; top: 12px; height: 20px; border-left: 6px solid #2a2a2a; border-right: 6px solid #2a2a2a; }
+.monitor { position: absolute; bottom: calc(24% + 14px); left: 104px; width: 54px; height: 38px; background: #111; border: 4px solid #2b2b2b; border-radius: 4px; }
+.monitor::after { content: ""; position: absolute; bottom: -12px; left: 18px; width: 10px; height: 8px; background: #2b2b2b; }
+.monitor i { position: absolute; left: 5px; height: 3px; background: var(--am); border-radius: 2px; opacity: .2; }
+.monitor i:nth-child(1) { top: 6px; width: 30px; } .monitor i:nth-child(2) { top: 13px; width: 22px; } .monitor i:nth-child(3) { top: 20px; width: 34px; }
+.trabalhando .monitor { box-shadow: 0 0 16px rgba(255,214,10,.45); }
+.trabalhando .monitor i { opacity: 1; animation: linhas 1s steps(4) infinite; }
+.trabalhando .monitor i:nth-child(2) { animation-delay: .25s; } .trabalhando .monitor i:nth-child(3) { animation-delay: .5s; }
 @keyframes linhas { 0% { width: 6px; } 100% { width: 36px; } }
-.parado .sala { filter: grayscale(.85) brightness(.75); }
+.cadeira { position: absolute; bottom: 24%; left: 40px; width: 26px; height: 34px; background: #222; border-radius: 4px 4px 0 0; }
+.planta { position: absolute; bottom: 28%; left: 8px; width: 20px; height: 26px; background: #6b4a2b; border-radius: 0 0 4px 4px; }
+.planta::before { content: ""; position: absolute; left: -8px; top: -30px; width: 36px; height: 34px; background: radial-gradient(circle at 50% 60%, #2fa35a 0 45%, transparent 46%), radial-gradient(circle at 25% 35%, #3cc06b 0 30%, transparent 31%), radial-gradient(circle at 75% 35%, #3cc06b 0 30%, transparent 31%); }
+/* decoração de cada escritório */
+.deco { position: absolute; z-index: 1; }
+.quadro { top: 16px; left: 46px; width: 74px; height: 44px; background: #fff; border: 4px solid #2b2b2b; border-radius: 2px; }
+.quadro .barra { position: absolute; bottom: 4px; width: 9px; background: var(--am); }
+.estante { top: 20px; left: 40px; width: 80px; height: 46px; border: 4px solid #5a3e22; border-top-width: 3px; background: linear-gradient(180deg, transparent 0 46%, #5a3e22 46% 54%, transparent 54%); }
+.estante i { position: absolute; width: 14px; height: 14px; background: var(--am); border: 2px solid #0b0b0b; }
+.calendario { top: 16px; left: 52px; width: 50px; height: 50px; background: #fff; border: 3px solid #2b2b2b; border-top: 12px solid #c084fc; font-size: .7rem; font-weight: 900; color: #111; display: grid; place-items: center; }
+.relogio-parede { top: 18px; left: 116px; width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 4px solid #2b2b2b; }
+.relogio-parede::before, .relogio-parede::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; background: #111; transform-origin: bottom center; }
+.relogio-parede::before { height: 10px; margin: -10px 0 0 -1px; animation: ponteiro 10s linear infinite; }
+.relogio-parede::after { height: 7px; margin: -7px 0 0 -1px; transform: rotate(90deg); }
+@keyframes ponteiro { to { transform: rotate(360deg); } }
+.etiquetas-parede { top: 20px; left: 44px; width: 90px; height: 44px; }
+.etiquetas-parede i { position: absolute; width: 26px; height: 12px; border-radius: 2px; }
+.balcao { position: absolute; bottom: 24%; left: 96px; width: 150px; height: 40px; background: #0b0b0b; border-top: 5px solid var(--am); z-index: 3; }
+.balcao::after { content: "RB TECH"; position: absolute; inset: 8px 0 0; text-align: center; color: var(--am); font-weight: 900; font-size: .62rem; letter-spacing: .18em; }
+.vitrine { top: 22px; left: 96px; width: 150px; height: 54px; background: rgba(255,255,255,.55); border: 4px solid #0b0b0b; display: flex; align-items: flex-end; justify-content: space-around; padding: 4px; }
+.vitrine i { width: 14px; height: 26px; border-radius: 4px; background: #222; border: 2px solid #555; }
 
-/* boneco de blocos */
-.boneco { --cor: #ffd60a; --pele: #f2c79a; --cabelo: #3b2a1a; --calca: #2f4a7a; position: absolute; bottom: 22px; left: 20px; width: 56px; height: 96px; }
+/* boneco de blocos (personagem original) */
+.ator { position: absolute; bottom: calc(28% - 4px); left: 30%; z-index: 4; width: 56px; height: 96px; }
+.ator .vira { width: 100%; height: 100%; transform-origin: center; }
+.boneco { --cor: #ffd60a; --pele: #f2c79a; --cabelo: #3b2a1a; --calca: #2f4a7a; position: relative; width: 56px; height: 96px; }
 .boneco .cab { position: absolute; left: 11px; top: 0; width: 34px; height: 34px; background: var(--pele); border-radius: 5px; box-shadow: inset -4px -4px 0 rgba(0,0,0,.12); z-index: 2; }
 .boneco .cabelo { position: absolute; top: -5px; left: -2px; right: -2px; height: 12px; background: var(--cabelo); border-radius: 5px 5px 2px 2px; }
 .boneco .olho { position: absolute; top: 14px; width: 5px; height: 7px; background: #1b1b1b; border-radius: 1px; animation: piscar 4s infinite; }
@@ -73,80 +123,93 @@ a { color: var(--amarelo); }
 .boneco .braco { position: absolute; top: 37px; width: 11px; height: 28px; background: var(--cor); border-radius: 3px; transform-origin: top center; box-shadow: inset -3px 0 0 rgba(0,0,0,.15); }
 .boneco .braco::after { content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 7px; background: var(--pele); border-radius: 0 0 3px 3px; }
 .boneco .braco.e { left: 0; } .boneco .braco.d { right: 0; }
-.boneco .perna { position: absolute; top: 66px; width: 16px; height: 28px; background: var(--calca); border-radius: 0 0 3px 3px; }
+.boneco .perna { position: absolute; top: 66px; width: 16px; height: 28px; background: var(--calca); border-radius: 0 0 3px 3px; transform-origin: top center; }
 .boneco .perna.e { left: 11px; } .boneco .perna.d { left: 29px; }
 .boneco .acess { position: absolute; z-index: 3; }
-.trabalhando .boneco .braco { animation: digitar .3s ease-in-out infinite alternate; }
-.trabalhando .boneco .braco.d { animation-delay: .15s; }
-.trabalhando .boneco .cab { animation: balanco 1.4s ease-in-out infinite; }
-.boneco { animation: respirar 3s ease-in-out infinite; }
+@keyframes piscar { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+/* andando pelo andar quando está livre */
+.anda .ator { animation: passear var(--dur, 14s) linear infinite; animation-delay: var(--atraso, 0s); }
+.anda .vira { animation: virar var(--dur, 14s) steps(1) infinite; animation-delay: var(--atraso, 0s); }
+.anda .perna.e, .anda .braco.d { animation: passo .45s ease-in-out infinite alternate; }
+.anda .perna.d, .anda .braco.e { animation: passo .45s ease-in-out infinite alternate-reverse; }
+@keyframes passear { 0% { left: 6%; } 46% { left: 74%; } 50% { left: 74%; } 96% { left: 6%; } 100% { left: 6%; } }
+@keyframes virar { 0% { transform: scaleX(1); } 48% { transform: scaleX(-1); } 98% { transform: scaleX(1); } }
+@keyframes passo { from { transform: rotate(-18deg); } to { transform: rotate(18deg); } }
+/* sentado na mesa quando está trabalhando */
+.trabalhando .ator { left: 50px; animation: none; }
+.terreo.trabalhando .ator { left: 30px; }
+.trabalhando .vira { animation: none; transform: scaleX(1); }
+.trabalhando .braco { animation: digitar .3s ease-in-out infinite alternate; }
+.trabalhando .braco.d { animation-delay: .15s; }
+.trabalhando .cab { animation: balanco 1.4s ease-in-out infinite; }
 @keyframes digitar { from { transform: rotate(-40deg); } to { transform: rotate(-62deg); } }
 @keyframes balanco { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(4deg); } }
-@keyframes respirar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
-@keyframes piscar { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
-.balao { position: absolute; top: 10px; left: 74px; max-width: 88px; background: #fff; color: #111; font-size: .62rem; font-weight: 700; padding: 3px 6px; border-radius: 6px; line-height: 1.2; z-index: 4; }
-.balao::after { content: ""; position: absolute; left: -5px; top: 8px; border: 5px solid transparent; border-right-color: #fff; border-left: 0; }
-.zz { position: absolute; top: 4px; left: 52px; font-weight: 800; color: #4b5a86; font-size: .8rem; animation: zz 2s ease-in-out infinite; }
-@keyframes zz { 0% { opacity: 0; transform: translateY(4px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+.parado .escritorio { filter: grayscale(.85) brightness(.7); }
+.parado .ator { left: calc(100% - 170px); }
+.balao { position: absolute; z-index: 7; top: 12px; left: 120px; max-width: 130px; background: #fff; color: #111; font-size: .62rem; font-weight: 800; padding: 3px 7px; border-radius: 7px; line-height: 1.2; box-shadow: 0 2px 0 rgba(0,0,0,.2); }
 
-/* informação do andar */
-.info { background: var(--sup); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* informação do agente */
+.info { background: #121212; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .info .linha1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.info b.nome { font-size: 1rem; }
-.info .cargo { color: var(--suave); font-size: .82rem; }
-.status { margin-left: auto; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #1e2744; color: var(--suave); white-space: nowrap; }
-.status.on { background: rgba(31,226,122,.15); color: var(--verde); }
+.info b.nome { font-size: 1rem; font-weight: 800; }
+.info .cargo { color: var(--suave); font-size: .8rem; }
+.status { margin-left: auto; font-size: .68rem; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: #222; color: var(--suave); white-space: nowrap; }
+.status.on { background: rgba(255,214,10,.16); color: var(--am); }
 .status.off { background: rgba(255,107,107,.15); color: var(--erro); }
-.info .faz { color: var(--suave); font-size: .8rem; margin: 0; }
+.info .faz { color: var(--suave); font-size: .78rem; margin: 0; }
 .numero { display: flex; align-items: baseline; gap: 6px; }
-.numero b { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.numero span { color: var(--suave); font-size: .78rem; }
-.ultima { font-size: .78rem; color: #c9d0e4; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.numero b { font-size: 1.45rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--am); }
+.numero span { color: var(--suave); font-size: .76rem; }
+.ultima { font-size: .76rem; color: #d6d6d6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ultima time { color: var(--suave); margin-right: 4px; }
 .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-.btn { border: 1px solid var(--borda); background: #1c2440; border-radius: 9px; padding: 6px 11px; font-size: .78rem; font-weight: 700; cursor: pointer; }
-.btn:hover { background: #24305a; }
-.btn.prim { background: var(--amarelo); color: #111; border-color: var(--amarelo); }
-.btn.perigo { color: var(--erro); border-color: rgba(255,107,107,.4); background: transparent; }
+.btn { border: 1px solid var(--borda); background: #1d1d1d; border-radius: 9px; padding: 6px 11px; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.btn:hover { background: #262626; }
+.btn.prim { background: var(--am); color: #111; border-color: var(--am); }
+.btn.perigo { color: var(--erro); border-color: rgba(255,107,107,.45); background: transparent; }
 .btn:disabled { opacity: .55; cursor: wait; }
 
-.terreo-chao { height: 36px; background: repeating-linear-gradient(90deg, #4b5563 0 40px, #525c6b 40px 80px); border-top: 4px solid #1f2937; border-radius: 0 0 22px 22px; margin: 0 -22px; }
-.porta { position: absolute; bottom: 0; left: 50%; width: 70px; height: 0; }
+/* térreo: a loja */
+.terreo .escritorio { --parede: #1d1d1d; --piso: #2c2c2c; }
+.toldo { position: absolute; top: 0; left: 0; right: 0; height: 14px; background: repeating-linear-gradient(90deg, var(--am) 0 24px, #0b0b0b 24px 48px); z-index: 5; }
+.calcada { position: relative; z-index: 2; height: 30px; margin: 0 -18px; background: repeating-linear-gradient(90deg, #8a8a8a 0 44px, #9a9a9a 44px 88px); border-top: 5px solid #5c5c5c; }
+.ceu.noite .calcada { background: repeating-linear-gradient(90deg, #3d3d3d 0 44px, #464646 44px 88px); }
 
-/* painel lateral */
-.lado { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 74px; }
-.cartao { background: var(--sup); border: 1px solid var(--borda); border-radius: 16px; padding: 14px; }
-.cartao h2 { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); margin: 0 0 10px; }
-.radio { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; }
-.radio div { font-size: .8rem; border-left: 3px solid var(--borda); padding-left: 8px; }
-.radio time { color: var(--suave); font-size: .72rem; display: block; }
-.regras li { font-size: .8rem; color: #c9d0e4; margin-bottom: 4px; }
+/* lateral */
+.lado { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 72px; }
+.cartao { background: #121212; border: 1px solid var(--borda); border-radius: 16px; padding: 14px; }
+.cartao h2 { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--am); margin: 0 0 10px; }
+.radio { display: flex; flex-direction: column; gap: 8px; max-height: 440px; overflow: auto; }
+.radio div { font-size: .79rem; border-left: 3px solid var(--borda); padding-left: 8px; }
+.radio time { color: var(--suave); font-size: .7rem; display: block; }
 .regras { padding-left: 18px; margin: 0; }
+.regras li { font-size: .79rem; color: #d6d6d6; margin-bottom: 4px; }
 
 /* login */
-.login { max-width: 380px; margin: 12vh auto 0; padding: 0 16px; }
-.login label { display: block; font-size: .85rem; color: var(--suave); margin: 10px 0 4px; }
-.login input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--borda); background: #0e1428; color: var(--texto); font: inherit; }
-.login button { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 12px; background: var(--amarelo); color: #111; font-weight: 800; cursor: pointer; }
+.login { max-width: 380px; margin: 10vh auto 0; padding: 0 16px; text-align: center; }
+.login img { height: 90px; margin-bottom: 8px; }
+.login label { display: block; text-align: left; font-size: .85rem; color: var(--suave); margin: 10px 0 4px; }
+.login input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--borda); background: #111; color: var(--texto); font: inherit; }
+.login button { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 12px; background: var(--am); color: #111; font-weight: 900; cursor: pointer; }
 .erro { color: var(--erro); font-size: .85rem; min-height: 1.2em; }
 
 @media (max-width: 900px) {
-  .cena { grid-template-columns: 1fr; padding: 14px 10px 30px; }
+  .cena { grid-template-columns: 1fr; padding: 12px 8px 30px; }
   .lado { position: static; }
-  .ceu { padding: 22px 10px 0; border-radius: 16px; }
-  .andar { grid-template-columns: 120px minmax(0, 1fr); min-height: 140px; }
-  .sala .mesa { left: 46px; width: 70px; }
-  .sala .tela { left: 64px; width: 44px; height: 32px; }
-  .boneco { left: 8px; transform: scale(.85); transform-origin: bottom left; }
-  .balao { left: 58px; }
-  .terreo-chao { margin: 0 -10px; }
+  .ceu { padding: 60px 14px 0; border-radius: 16px; }
+  .predio::before { left: -14px; width: 8px; } .predio::after { right: -14px; width: 8px; }
+  .andar { grid-template-columns: 1fr; }
+  .escritorio { border-right: 0; border-bottom: 4px solid #0b0b0b; height: 168px; min-height: 168px; }
+  .cobertura img { height: 56px; }
+  .calcada { margin: 0 -14px; }
 }
 </style>
 </head>
 <body>
 <section class="login" id="tela-login" hidden>
-  <h1 style="text-align:center;margin-bottom:4px">Time comercial</h1>
-  <p style="text-align:center;color:var(--suave);margin-top:0">Entre com o mesmo usuário do CRM.</p>
+  <img src="/marca/rbtech-logo.png" alt="RB Tech">
+  <h1 style="margin:0 0 4px">Time comercial</h1>
+  <p style="color:var(--suave);margin-top:0">Entre com o mesmo usuário do CRM.</p>
   <form id="form-login">
     <label for="usuario">Usuário</label><input id="usuario" autocomplete="username" autocapitalize="off" required>
     <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required>
@@ -157,7 +220,8 @@ a { color: var(--amarelo); }
 
 <div id="tela-time" hidden>
   <header class="topo">
-    <div><h1 id="titulo">Time comercial</h1><div class="sub">Os agentes de IA do CRM, trabalhando no seu WhatsApp (Z-API)</div></div>
+    <img src="/marca/rbtech-logo.png" alt="RB Tech">
+    <div><h1 id="titulo">Time comercial</h1><div class="sub">Os agentes de IA do CRM, no WhatsApp da loja (Z-API)</div></div>
     <span class="espaco"></span>
     <span class="pill" id="pill"><span class="ponto"></span>Ao vivo</span>
     <a class="link" href="/">Abrir o CRM</a>
@@ -167,10 +231,15 @@ a { color: var(--amarelo); }
     <div>
       <div class="ceu" id="ceu">
         <div class="astro"></div>
-        <div class="nuvem" style="top:40px;width:90px;animation-duration:70s"></div>
-        <div class="nuvem" style="top:90px;width:60px;animation-duration:95s;animation-delay:-40s"></div>
-        <div class="predio" id="predio"><div class="letreiro" id="letreiro">TIME COMERCIAL</div></div>
-        <div class="terreo-chao"></div>
+        <i class="estrela" style="top:20px;left:12%"></i><i class="estrela" style="top:44px;left:30%;animation-delay:1s"></i><i class="estrela" style="top:16px;left:58%;animation-delay:2s"></i><i class="estrela" style="top:50px;left:80%;animation-delay:.5s"></i>
+        <div class="nuvem" style="top:26px;width:96px;animation-duration:75s"></div>
+        <div class="nuvem" style="top:62px;width:64px;animation-duration:100s;animation-delay:-45s"></div>
+        <div class="cidade"><i style="height:40%"></i><i style="height:62%"></i><i style="height:48%"></i><i style="height:75%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:68%"></i><i style="height:44%"></i><i style="height:58%"></i><i style="height:38%"></i></div>
+        <div class="predio" id="predio">
+          <div class="cobertura"><span class="antena"></span><img src="/marca/rbtech-logo.png" alt="RB Tech" id="logo-predio"><div class="nome-predio" id="nome-predio">RB TECH<small>TIME COMERCIAL</small></div></div>
+          <div id="andares"></div>
+        </div>
+        <div class="calcada"></div>
       </div>
       <p class="erro" id="erro-time"></p>
     </div>
@@ -179,6 +248,7 @@ a { color: var(--amarelo); }
       <div class="cartao"><h2>Regras do time</h2><ul class="regras">
         <li>Respostas de no máximo 3 a 4 linhas, para todos os agentes.</li>
         <li>Tudo sai pelo mesmo WhatsApp do CRM (Z-API).</li>
+        <li>Quem responde a um follow-up da Duda é atendido pela IA sozinha (só essas conversas).</li>
         <li>Desconto e reativação que a IA sugere só saem com a sua aprovação.</li>
         <li>Follow-up nunca sai de noite (20 h às 9 h).</li>
       </ul></div>
@@ -189,22 +259,34 @@ a { color: var(--amarelo); }
 <script>
 const CHAVE = "crmy-time-sessao";
 let sessao = null, cfg = null, estado = null;
-const ocupados = new Set();
+const ocupados = new Set(); const inicio = {};
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ler = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const guardar = (s) => { try { s ? localStorage.setItem(CHAVE, JSON.stringify(s)) : localStorage.removeItem(CHAVE); } catch { /* sem localStorage */ } };
 const hora = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-const quando = (iso) => { const d = new Date(iso); const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }); const dia = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }); return dia === hoje ? hora(iso) : `${dia.slice(0, 5)} ${hora(iso)}`; };
+const quando = (iso) => { const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }); const dia = new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }); return dia === hoje ? hora(iso) : `${dia.slice(0, 5)} ${hora(iso)}`; };
 
-// Acessórios de cada um (todos originais, só blocos)
-const VISUAL = {
-  atendente: { cabelo: "#2b1a10", pele: "#f2c79a", acess: '<div class="acess" style="top:-8px;left:7px;width:42px;height:22px;border:4px solid #111;border-bottom:0;border-radius:20px 20px 0 0"></div><div class="acess" style="top:12px;left:4px;width:8px;height:12px;background:#111;border-radius:3px"></div>', balao: "respondendo cliente…" },
-  etiquetador: { cabelo: "#d97706", pele: "#e8b48a", acess: '<div class="acess" style="top:40px;left:38px;width:16px;height:10px;background:#fff;border:2px solid #111;border-radius:2px;transform:rotate(-12deg)"></div>', balao: "etiquetando…" },
-  separador: { cabelo: "#111827", pele: "#c98e64", acess: '<div class="acess" style="top:44px;left:-6px;width:16px;height:20px;background:#fef3c7;border:2px solid #92400e;border-radius:2px"></div>', balao: "relendo 10 dias…" },
-  estrategista: { cabelo: "#6b7280", pele: "#f2c79a", acess: '<div class="acess" style="top:12px;left:16px;width:26px;height:8px;border:3px solid #111;border-radius:3px;background:rgba(147,197,253,.35)"></div>', balao: "montando argumentos…" },
-  followup: { cabelo: "#7c3aed", pele: "#f5d0a9", acess: '<div class="acess" style="top:-9px;left:9px;width:38px;height:10px;background:#c084fc;border-radius:4px 4px 0 0"></div><div class="acess" style="top:-1px;left:30px;width:22px;height:4px;background:#a855f7;border-radius:2px"></div>', balao: "retomando conversas…" },
-  gerente: { cabelo: "#1f2937", pele: "#d9a37a", acess: '<div class="acess" style="top:37px;left:25px;width:6px;height:22px;background:#111;clip-path:polygon(50% 0,100% 20%,70% 100%,30% 100%,0 20%)"></div>', balao: "relendo o funil…" },
+// Cada um com seu escritório (decoração, cores) e seu jeito (personagens originais de blocos)
+const ESCRITORIO = {
+  gerente: { parede: "#e8e2f0", piso: "#8b7b9e", dur: "16s", atraso: "-3s", cabelo: "#1f2937", pele: "#d9a37a", balao: "relendo o funil…",
+    acess: '<div class="acess" style="top:37px;left:25px;width:6px;height:22px;background:#111;clip-path:polygon(50% 0,100% 20%,70% 100%,30% 100%,0 20%)"></div>',
+    deco: '<div class="deco quadro"><span class="barra" style="left:8px;height:12px"></span><span class="barra" style="left:22px;height:20px"></span><span class="barra" style="left:36px;height:16px"></span><span class="barra" style="left:50px;height:28px"></span></div>' },
+  followup: { parede: "#efe6fb", piso: "#9a86b8", dur: "13s", atraso: "-8s", cabelo: "#7c3aed", pele: "#f5d0a9", balao: "retomando conversas…",
+    acess: '<div class="acess" style="top:-9px;left:9px;width:38px;height:10px;background:#c084fc;border-radius:4px 4px 0 0"></div><div class="acess" style="top:-1px;left:30px;width:22px;height:4px;background:#a855f7;border-radius:2px"></div>',
+    deco: '<div class="deco calendario">24h</div><div class="deco relogio-parede"></div>' },
+  estrategista: { parede: "#fdebe2", piso: "#b08a74", dur: "18s", atraso: "-5s", cabelo: "#6b7280", pele: "#f2c79a", balao: "montando argumentos…",
+    acess: '<div class="acess" style="top:12px;left:16px;width:26px;height:8px;border:3px solid #111;border-radius:3px;background:rgba(147,197,253,.35)"></div>',
+    deco: '<div class="deco quadro"><svg viewBox="0 0 66 36" width="66" height="36" style="position:absolute;inset:0"><path d="M6 28 L22 18 L34 22 L58 6" stroke="#ff7a45" stroke-width="3" fill="none"/><path d="M52 6 L58 6 L58 12" stroke="#ff7a45" stroke-width="3" fill="none"/></svg></div>' },
+  separador: { parede: "#e3f5e9", piso: "#7f9e86", dur: "15s", atraso: "-11s", cabelo: "#111827", pele: "#c98e64", balao: "relendo 10 dias…",
+    acess: '<div class="acess" style="top:44px;left:-6px;width:16px;height:20px;background:#fef3c7;border:2px solid #92400e;border-radius:2px"></div>',
+    deco: '<div class="deco estante"><i style="left:6px;top:3px"></i><i style="left:26px;top:3px"></i><i style="left:46px;top:3px;background:#3ddc84"></i><i style="left:12px;top:25px;background:#3ddc84"></i><i style="left:34px;top:25px"></i></div>' },
+  etiquetador: { parede: "#e2eefb", piso: "#7d93ad", dur: "12s", atraso: "-2s", cabelo: "#d97706", pele: "#e8b48a", balao: "etiquetando…",
+    acess: '<div class="acess" style="top:40px;left:38px;width:16px;height:10px;background:#fff;border:2px solid #111;border-radius:2px;transform:rotate(-12deg)"></div>',
+    deco: '<div class="deco etiquetas-parede"><i style="left:0;top:0;background:#5ab0ff"></i><i style="left:32px;top:4px;background:#ffd60a"></i><i style="left:62px;top:0;background:#3ddc84"></i><i style="left:10px;top:20px;background:#ff7a45"></i><i style="left:44px;top:22px;background:#c084fc"></i></div>' },
+  atendente: { terreo: true, dur: "11s", atraso: "-6s", cabelo: "#2b1a10", pele: "#f2c79a", balao: "respondendo cliente…",
+    acess: '<div class="acess" style="top:-8px;left:7px;width:42px;height:22px;border:4px solid #111;border-bottom:0;border-radius:20px 20px 0 0"></div><div class="acess" style="top:12px;left:4px;width:8px;height:12px;background:#111;border-radius:3px"></div>',
+    deco: '<div class="deco vitrine"><i></i><i></i><i></i><i></i><i></i><i></i></div>' },
 };
 
 async function renovar() {
@@ -227,25 +309,27 @@ async function api(metodo, corpo) {
   }
 }
 
-function boneco(a) {
-  const v = VISUAL[a.id] || {};
-  return `<div class="boneco" style="--cor:${a.cor};--pele:${v.pele || "#f2c79a"};--cabelo:${v.cabelo || "#3b2a1a"}">
+function boneco(a, e) {
+  return `<div class="ator"><div class="vira"><div class="boneco" style="--cor:${a.cor};--pele:${e.pele};--cabelo:${e.cabelo}">
     <div class="braco e"></div><div class="braco d"></div><div class="tronco"></div><div class="perna e"></div><div class="perna d"></div>
-    <div class="cab"><div class="cabelo"></div><i class="olho e"></i><i class="olho d"></i><i class="boca"></i></div>${v.acess || ""}</div>`;
+    <div class="cab"><div class="cabelo"></div><i class="olho e"></i><i class="olho d"></i><i class="boca"></i></div>${e.acess || ""}</div></div></div>`;
 }
 function andar(a) {
-  const v = VISUAL[a.id] || {};
+  const e = ESCRITORIO[a.id] || {};
   const trab = a.trabalhando || ocupados.has(a.id);
   const parado = a.parado || a.desligado;
-  const st = parado ? `<span class="status off">${a.parado ? "Parado" : "Desligado"}</span>` : trab ? `<span class="status on">Trabalhando</span>` : `<span class="status">Pronto</span>`;
+  const classe = parado ? "parado" : trab ? "trabalhando" : "anda";
+  const st = parado ? `<span class="status off">${a.parado ? "Parada" : "Desligado"}</span>` : trab ? `<span class="status on">Trabalhando</span>` : `<span class="status">Livre</span>`;
   const acoes = [];
-  if (a.acao) acoes.push(`<button class="btn prim" data-acao="${a.acao}" data-ag="${a.id}" ${ocupados.has(a.id) ? "disabled" : ""}>${ocupados.has(a.id) ? "Trabalhando…" : esc(a.botao)}</button>`);
+  if (a.acao) acoes.push(`<button class="btn prim" data-acao="${a.acao}" data-ag="${a.id}" ${ocupados.has(a.id) || (a.id === "followup" && a.parado) ? "disabled" : ""}>${ocupados.has(a.id) ? "Trabalhando…" : esc(a.botao)}</button>`);
   if (a.id === "followup") acoes.push(a.parado ? `<button class="btn" data-acao="retomar-fu" data-ag="followup">Retomar follow-ups</button>` : `<button class="btn perigo" data-acao="parar-fu" data-ag="followup">Parar follow-ups</button>`);
   if (a.id === "estrategista") acoes.push(`<button class="btn" data-acao="estrategista" data-valor="${a.desligado ? 1 : 0}" data-ag="estrategista">${a.desligado ? "Ligar" : "Desligar"}</button>`);
-  return `<section class="andar ${trab && !parado ? "trabalhando" : ""} ${parado ? "parado" : ""}" data-agente="${a.id}">
-    <div class="sala"><span class="placa">${a.andar ? `${a.andar}º ANDAR` : "TÉRREO"}</span>
-      ${trab && !parado ? `<span class="balao">${esc(v.balao || "trabalhando…")}</span>` : !parado ? `<span class="zz">z</span>` : ""}
-      ${boneco(a)}<div class="mesa"></div><div class="tela"><i></i><i></i><i></i></div></div>
+  const sala = e.terreo
+    ? `<div class="toldo"></div><span class="placa-andar">TÉRREO · LOJA</span>${e.deco}<div class="balcao"></div><div class="porta" style="right:22px"><span class="plaquinha">ENTRADA</span></div>`
+    : `<span class="placa-andar">${a.andar}º ANDAR</span>${e.deco || ""}<div class="janela"></div><div class="planta"></div><div class="cadeira"></div><div class="mesa"></div><div class="monitor"><i></i><i></i><i></i></div><div class="porta"><span class="plaquinha">${esc(a.nome.toUpperCase())}<br>${esc(a.cargo.split(" ")[0].toUpperCase())}</span></div>`;
+  return `<section class="andar ${classe} ${e.terreo ? "terreo" : ""}" data-agente="${a.id}" style="--dur:${e.dur};--atraso:${e.atraso}">
+    <div class="escritorio" style="${e.parede ? `--parede:${e.parede};--piso:${e.piso}` : ""}"><div class="rodape-sala"></div>${sala}
+      ${trab && !parado ? `<span class="balao">${esc(e.balao || "trabalhando…")}</span>` : ""}${boneco(a, e)}${e.terreo ? `<div class="monitor" style="left:150px;bottom:calc(24% + 45px);z-index:3"><i></i><i></i><i></i></div>` : ""}</div>
     <div class="info">
       <div class="linha1"><b class="nome">${esc(a.nome)}</b><span class="cargo">· ${esc(a.cargo)}</span>${st}</div>
       <p class="faz">${esc(a.faz)}</p>
@@ -256,27 +340,33 @@ function andar(a) {
 }
 function mostrar(d) {
   estado = d;
-  $("letreiro").textContent = `${(d.marca || "").toUpperCase()} · TIME COMERCIAL`;
+  // Só redesenha quando algo mudou (para os bonecos não voltarem ao começo da caminhada a cada atualização).
+  const chave = JSON.stringify({ ...d, agora: 0 }) + [...ocupados].join();
+  if (chave === mostrar.ultima) return;
+  mostrar.ultima = chave;
   $("titulo").textContent = `Time comercial · ${d.marca}`;
+  $("nome-predio").innerHTML = `${esc((d.marca || "RB Tech").toUpperCase())}<small>TIME COMERCIAL</small>`;
   const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }));
   $("ceu").classList.toggle("noite", h >= 19 || h < 6);
-  const predio = $("predio");
-  predio.querySelectorAll(".andar").forEach((x) => x.remove());
-  predio.insertAdjacentHTML("beforeend", d.agentes.slice().sort((x, y) => y.andar - x.andar).map(andar).join(""));
+  $("andares").innerHTML = d.agentes.slice().sort((x, y) => y.andar - x.andar).map(andar).join("");
   $("radio").innerHTML = d.log.length ? d.log.map((l) => { const a = d.agentes.find((x) => x.id === l.agente); return `<div style="border-color:${a?.cor || "var(--borda)"}"><time>${quando(l.em)} · ${esc(a?.nome || "")}</time>${esc(l.texto)}</div>`; }).join("") : `<div style="color:var(--suave)">Quando alguém do time fizer uma tarefa, aparece aqui.</div>`;
-  $("pill").innerHTML = `<span class="ponto ${d.agentes.some((a) => a.trabalhando) ? "" : "cinza"}"></span>${d.agentes.filter((a) => a.trabalhando).length ? `${d.agentes.filter((a) => a.trabalhando).length} trabalhando agora` : "Ao vivo"}`;
+  const n = d.agentes.filter((a) => a.trabalhando || ocupados.has(a.id)).length;
+  $("pill").innerHTML = `<span class="ponto ${n ? "" : "cinza"}"></span>${n ? `${n} trabalhando agora` : "Ao vivo"}`;
 }
 async function atualizar() {
-  try { $("erro-time").textContent = ""; const d = await api("GET"); for (const a of d.agentes) if (ocupados.has(a.id) && !a.trabalhando && Date.now() - ocupados.inicio[a.id] > 20000) ocupados.delete(a.id); mostrar(d); }
-  catch (e) { $("erro-time").textContent = e.message; }
+  try {
+    $("erro-time").textContent = "";
+    const d = await api("GET");
+    for (const a of d.agentes) if (ocupados.has(a.id) && !a.trabalhando && Date.now() - inicio[a.id] > 20000) ocupados.delete(a.id);
+    mostrar(d);
+  } catch (e) { $("erro-time").textContent = e.message; }
 }
-ocupados.inicio = {};
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-acao]");
   if (!b) return;
   const acao = b.dataset.acao, ag = b.dataset.ag;
   b.disabled = true;
-  if (["etiquetar", "separar", "reler"].includes(acao)) { ocupados.add(ag); ocupados.inicio[ag] = Date.now(); if (estado) mostrar(estado); }
+  if (["etiquetar", "separar", "reler", "followup"].includes(acao)) { ocupados.add(ag); inicio[ag] = Date.now(); if (estado) mostrar(estado); }
   try { await api("POST", { acao, valor: b.dataset.valor === "1" }); } catch (e) { $("erro-time").textContent = e.message; ocupados.delete(ag); }
   setTimeout(atualizar, 1500);
 });

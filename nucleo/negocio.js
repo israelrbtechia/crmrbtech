@@ -1566,7 +1566,8 @@ Escreva tudo em português do Brasil.`;
   function prepararCampanha(item) {
     const c = contato(item.id);
     const conv = conversa(item.id);
-    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad, reativacaoAgendada: c.reativacaoAgendada };
+    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad, reativacaoAgendada: c.reativacaoAgendada, fuAutoAte: c.fuAutoAte };
+    c.fuAutoAte = new Date(Date.now() + 3 * 864e5).toISOString(); // a resposta do cliente a esta retomada a IA atende sozinha
     const acao = acaoDoDia();
     const oferta = String(item.oferta || "").trim();
     const tomEtapa = item.etapa === 1 ? "Tom leve, como quem lembrou dele: retome do ponto exato onde parou."
@@ -1955,6 +1956,8 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     if (c?.pausadoAte && new Date(c.pausadoAte) > agora) return "manual"; // o dono assumiu há pouco
     if (c && !iaPodeAtender(c)) return "manual"; // cliente fora da regra: só o dono (ou ele libera)
     const proprio = c?.modo && c.modo !== "geral" && MODOS[c.modo] ? c.modo : null;
+    // Cliente que recebeu follow-up (a Duda): a IA atende sozinha as respostas dele por 3 dias, só nessa conversa.
+    if (c?.fuAutoAte && new Date(c.fuAutoAte) > agora && S.config.followup?.respostaAuto !== false) return proprio === "manual" ? "manual" : "auto";
     if (noturno(agora)) return proprio === "manual" ? "manual" : "auto";
     return proprio || S.config.atendimento?.modoDia || "sugerir";
   }
