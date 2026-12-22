@@ -76,6 +76,25 @@ button { font: inherit; color: inherit; }
 .login label { display: block; text-align: left; font-size: .85rem; color: var(--suave); margin: 10px 0 4px; }
 .login input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--borda); background: #111; color: var(--texto); font: inherit; }
 .login button { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 12px; background: var(--am); color: #111; font-weight: 900; cursor: pointer; }
+/* pauta de marketing */
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.72); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
+.caixa-modal { width: min(860px, 100%); background: #101010; border: 1px solid var(--borda); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.caixa-modal header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.caixa-modal h3 { margin: 0; font-size: 1.1rem; }
+.caixa-modal select, .caixa-modal input { background: #161616; color: var(--texto); border: 1px solid var(--borda); border-radius: 9px; padding: 7px 10px; font: inherit; font-size: .82rem; }
+.fechar { margin-left: auto; }
+.bloco { background: #151515; border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; }
+.bloco h4 { margin: 0 0 8px; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: #22d3ee; display: flex; align-items: center; gap: 8px; }
+.bloco h4 .btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.bloco p { margin: 4px 0; font-size: .84rem; color: #ddd; }
+.bloco p b { color: #fff; }
+.lista-mkt { display: grid; gap: 8px; }
+.item-mkt { border-left: 3px solid #22d3ee; padding: 4px 0 4px 10px; font-size: .82rem; color: #ddd; }
+.item-mkt .cab { display: flex; gap: 8px; align-items: center; font-weight: 800; color: #fff; }
+.item-mkt .cab .btn { margin-left: auto; padding: 3px 8px; font-size: .68rem; }
+.item-mkt div { margin-top: 2px; }
+.item-mkt em { color: var(--suave); font-style: normal; }
+.fontes a { color: #7dd3fc; font-size: .76rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) {
   body { overflow: auto; }
   .app { height: auto; min-height: 100dvh; }
@@ -126,6 +145,8 @@ button { font: inherit; color: inherit; }
   </div>
 </div>
 
+<div class="modal" id="modal-mkt" hidden><div class="caixa-modal" id="conteudo-mkt"></div></div>
+
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "/vendor/OrbitControls.js";
@@ -142,8 +163,8 @@ const quando = (iso) => { const hoje = new Date().toLocaleDateString("pt-BR", { 
 const horaBR = () => Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }));
 
 // ================================================================ cena 3D (prédio comercial da RB Tech)
-const W = 18, D = 11, H = 3.4, ANDARES = 6; // largura, profundidade e altura de cada andar
-const PAREDES = { atendente: "#1c1c1c", etiquetador: "#dce8f7", separador: "#ddf1e3", estrategista: "#f8e4da", followup: "#ece0fa", gerente: "#e7e0ef" };
+const W = 18, D = 11, H = 3.4, ANDARES = 7; // largura, profundidade e altura de cada andar
+const PAREDES = { marketing: "#dff6fa", atendente: "#1c1c1c", etiquetador: "#dce8f7", separador: "#ddf1e3", estrategista: "#f8e4da", followup: "#ece0fa", gerente: "#e7e0ef" };
 const VISUAL = { // personagens originais de blocos
   atendente: { pele: "#f2c79a", cabelo: "#2b1a10", acess: "fone" },
   etiquetador: { pele: "#e8b48a", cabelo: "#d97706", acess: "etiqueta" },
@@ -151,6 +172,7 @@ const VISUAL = { // personagens originais de blocos
   estrategista: { pele: "#f2c79a", cabelo: "#6b7280", acess: "oculos" },
   followup: { pele: "#f5d0a9", cabelo: "#7c3aed", acess: "bone" },
   gerente: { pele: "#d9a37a", cabelo: "#1f2937", acess: "gravata" },
+  marketing: { pele: "#f5d0a9", cabelo: "#b45309", acess: "celular" },
 };
 let renderer, cena, camera, controles, relogio, noite = null, hemi, sol, antenaLuz;
 const bonecos = {}, telas = {}, luzesNoite = [], luzesSala = [];
@@ -315,9 +337,10 @@ function montarAndar(predio, a) {
   const luz = new THREE.PointLight("#fff1cc", .7, 14, 2); luz.position.set(-3, H - .8, 0); g.add(luz); luzesSala.push(luz);
   caixa(3, .06, .6, mat("#ffffff", { emissive: "#ffffff", emissiveIntensity: .9 }), -3, H - .45, 0, g);
   if (loja) {
-    caixa(5.5, 1.1, 1.2, mat("#0e0e0e"), -2.5, .55, -1.5, g).castShadow = true;
-    caixa(5.6, .1, 1.3, mat("#ffd60a", { emissive: "#ffb400", emissiveIntensity: .3 }), -2.5, 1.12, -1.5, g);
-    for (const x of [2.2, 5]) {
+    // balcão da loja (a mesa com computador da Bia fica atrás)
+    caixa(4, 1.1, 1, mat("#0e0e0e"), .8, .55, -2.4, g).castShadow = true;
+    caixa(4.1, .1, 1.1, mat("#ffd60a", { emissive: "#ffb400", emissiveIntensity: .3 }), .8, 1.12, -2.4, g);
+    for (const x of [3.6, 6.2]) {
       caixa(2, .9, 1, mat("#f5f5f5"), x, .45, 1.8, g);
       for (let k = 0; k < 4; k++) caixa(.22, .42, .04, mat("#111", { emissive: "#3b82f6", emissiveIntensity: .25 }), x - .7 + k * .46, 1.12, 1.8, g);
     }
@@ -326,12 +349,7 @@ function montarAndar(predio, a) {
     const logoParede = new THREE.Mesh(new THREE.PlaneGeometry(3.6, .62), new THREE.MeshBasicMaterial({ map: plaquinha("RB TECH", "#ffd60a", "#0b0b0b", 96) }));
     logoParede.position.set(-2, 2.85, -D / 2 + .2); g.add(logoParede);
   } else {
-    // mesa, cadeira, estante, planta, porta com o nome e decoração da função
-    caixa(2.6, .1, 1.2, mat("#2b2b2b"), -5, .95, -3, g).castShadow = true;
-    caixa(2.62, .03, 1.22, mat("#ffd60a"), -5, 1.01, -3, g);
-    for (const dx of [-1.15, 1.15]) caixa(.08, .95, 1, mat("#1f1f1f"), -5 + dx, .47, -3, g);
-    caixa(.75, .55, .75, mat("#1d1d1d"), -5, .28, -1.85, g);
-    caixa(.75, .9, .12, mat("#1d1d1d"), -5, .95, -1.5, g);
+    // planta, porta com o nome e decoração da função (a mesa com computador vem logo abaixo)
     const vaso = new THREE.Mesh(new THREE.CylinderGeometry(.28, .22, .5, 12), mat("#7a4b2a")); vaso.position.set(-8.2, .25, -4.4); g.add(vaso);
     const folhas = new THREE.Mesh(new THREE.IcosahedronGeometry(.55, 0), mat("#2fa35a")); folhas.position.set(-8.2, .9, -4.4); g.add(folhas);
     caixa(1.2, 2.3, .12, mat("#6b4a2b"), 1.8, 1.15, -D / 2 + .22, g);
@@ -339,15 +357,12 @@ function montarAndar(predio, a) {
     placa.position.set(1.8, 2.05, -D / 2 + .3); g.add(placa);
     decorar(g, a);
   }
-  // monitor: acende quando o agente trabalha
-  const telaMat = new THREE.MeshStandardMaterial({ color: "#111", emissive: "#ffd60a", emissiveIntensity: .05 });
-  const mx = loja ? -2.5 : -5, mz = loja ? -1.75 : -3.25;
-  caixa(1, .62, .06, telaMat, mx, loja ? 1.55 : 1.4, mz, g);
-  caixa(.1, .3, .1, mat("#222"), mx, loja ? 1.25 : 1.12, mz - .05, g);
-  telas[a.id] = telaMat;
+  // mesa de escritório com computador (a tela acende quando o agente trabalha)
+  const mx = -5, mz = -3.4;
+  telas[a.id] = estacao(g, mx, mz, a.cor);
   // o boneco
   const b = criarBoneco(a);
-  b.mesa = new THREE.Vector3(mx, 0, loja ? -.6 : -2.1);
+  b.mesa = new THREE.Vector3(mx, 0, mz + 1.05);
   b.grupo.position.set(-6 + Math.random() * 8, 0, 1.4);
   b.dir = Math.random() < .5 ? 1 : -1; b.z = 1.4;
   b.limite = loja ? [-7.5, 7.5] : [-7.5, 7.2];
@@ -357,12 +372,48 @@ function montarAndar(predio, a) {
   anel.rotation.x = -Math.PI / 2; anel.position.y = .06; anel.visible = false; b.grupo.add(anel); b.anel = anel;
   bonecos[a.id] = b;
 }
+/** Mesa de escritório completa: tampo, gaveteiro, gabinete do PC, monitor, teclado, mouse, caneca e cadeira giratória. */
+function estacao(g, x, z, cor) {
+  const madeira = mat("#2b2b2b"), escuro = mat("#161616");
+  caixa(2.8, .1, 1.3, madeira, x, .95, z, g).castShadow = true;
+  caixa(2.82, .03, 1.32, mat("#ffd60a"), x, 1.01, z, g);
+  caixa(.08, .95, 1.1, escuro, x - 1.3, .47, z, g);
+  caixa(.7, .85, 1.1, escuro, x + 1, .45, z, g); // gaveteiro
+  for (const y of [.3, .6]) caixa(.5, .04, .02, mat("#555"), x + 1, y, z + .56, g);
+  const pc = caixa(.38, .85, .9, mat("#1b1b1b", { roughness: .4 }), x + .35, .45, z - .05, g); pc.castShadow = true; // gabinete
+  caixa(.03, .6, .03, new THREE.MeshStandardMaterial({ color: cor, emissive: cor, emissiveIntensity: .9 }), x + .55, .5, z + .41, g);
+  const tela = new THREE.MeshStandardMaterial({ color: "#0b0b0b", emissive: "#ffd60a", emissiveIntensity: .05, roughness: .3 });
+  caixa(1.3, .78, .07, mat("#111"), x, 1.55, z - .35, g); // moldura
+  caixa(1.2, .68, .02, tela, x, 1.55, z - .31, g); // tela
+  caixa(.12, .35, .12, mat("#222"), x, 1.2, z - .42, g);
+  caixa(.45, .03, .3, mat("#222"), x, 1.04, z - .42, g);
+  caixa(.95, .04, .32, mat("#1f1f1f"), x, 1.04, z + .22, g); // teclado
+  for (let k = 0; k < 3; k++) caixa(.85, .01, .05, mat("#3a3a3a"), x, 1.065, z + .12 + k * .09, g);
+  caixa(.12, .05, .2, mat("#1f1f1f"), x + .72, 1.04, z + .22, g); // mouse
+  const caneca = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .18, 12), mat(cor)); caneca.position.set(x - 1, 1.1, z + .1); g.add(caneca);
+  // cadeira giratória
+  const cad = mat("#121212");
+  caixa(.72, .12, .7, cad, x, .58, z + 1.35, g);
+  caixa(.72, .85, .1, cad, x, 1.05, z + 1.72, g);
+  const haste = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .5, 8), mat("#444")); haste.position.set(x, .3, z + 1.35); g.add(haste);
+  caixa(.8, .05, .08, mat("#333"), x, .06, z + 1.35, g); caixa(.08, .05, .8, mat("#333"), x, .06, z + 1.35, g);
+  return tela;
+}
 function decorar(g, a) {
   const quadro = (desenho) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.4), new THREE.MeshBasicMaterial({ map: textura(desenho, 512, 300) })); q.position.set(-4.5, 2.15, -D / 2 + .2); g.add(q); caixa(2.55, 1.55, .05, mat("#222"), -4.5, 2.15, -D / 2 + .17, g); };
   if (a.id === "gerente") quadro((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffd60a"; [70, 130, 100, 200, 160, 230].forEach((v, i) => c.fillRect(40 + i * 75, h - 24 - v, 50, v)); c.fillStyle = "#111"; c.font = "800 34px Inter, Arial"; c.fillText("FUNIL", 30, 46); });
   if (a.id === "followup") quadro((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "#c084fc"; c.fillRect(0, 0, w, 70); c.fillStyle = "#fff"; c.font = "800 40px Inter, Arial"; c.fillText("FOLLOW-UP", 30, 50); c.fillStyle = "#111"; c.font = "900 62px Inter, Arial"; c.fillText("24h · 3d · 7d", 26, 190); });
   if (a.id === "estrategista") quadro((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.strokeStyle = "#ff7a45"; c.lineWidth = 12; c.beginPath(); c.moveTo(40, 250); c.lineTo(180, 170); c.lineTo(290, 200); c.lineTo(460, 60); c.stroke(); c.fillStyle = "#111"; c.font = "800 34px Inter, Arial"; c.fillText("ESTRATÉGIA", 30, 50); });
   if (a.id === "separador") { caixa(2.9, .06, .7, mat("#5a3e22"), -4.5, .62, -D / 2 + .5, g); for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) caixa(.5, .45, .5, mat(j % 2 ? "#3ddc84" : "#ffd60a"), -5.5 + j * .65, .9 + k * .5, -D / 2 + .5, g); }
+  if (a.id === "marketing") {
+    quadro((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "#0e7490"; c.fillRect(0, 0, w, 64); c.fillStyle = "#fff"; c.font = "800 36px Inter, Arial"; c.fillText("PAUTA DE HOJE", 24, 45); ["#fde047", "#f9a8d4", "#86efac", "#93c5fd", "#fdba74", "#c4b5fd"].forEach((cor, k) => { c.fillStyle = cor; c.fillRect(30 + (k % 3) * 160, 90 + Math.floor(k / 3) * 100, 130, 80); }); c.fillStyle = "#111"; c.font = "800 26px Inter, Arial"; ["STORIES", "REELS", "POST", "TREND", "OFERTA", "IDEIA"].forEach((tx, k) => c.fillText(tx, 42 + (k % 3) * 160, 138 + Math.floor(k / 3) * 100)); });
+    // ring light com o celular no tripé, para gravar os reels
+    const tri = mat("#222");
+    caixa(.06, 1.7, .06, tri, -1.4, .85, -3.4, g);
+    for (const r of [0, 2.1, 4.2]) { const p = caixa(.04, .04, .7, tri, -1.4 + Math.sin(r) * .25, .03, -3.4 + Math.cos(r) * .25, g); p.rotation.y = r; }
+    const anel = new THREE.Mesh(new THREE.TorusGeometry(.42, .06, 10, 32), new THREE.MeshStandardMaterial({ color: "#fff", emissive: "#ffffff", emissiveIntensity: 1 })); anel.position.set(-1.4, 2, -3.4); g.add(anel);
+    caixa(.2, .38, .03, mat("#111"), -1.4, 2, -3.36, g);
+  }
   if (a.id === "etiquetador") ["#5ab0ff", "#ffd60a", "#3ddc84", "#ff7a45", "#c084fc", "#f472b6"].forEach((cor, k) => caixa(.7, .32, .04, mat(cor), -5.4 + (k % 3) * .9, 2.4 - Math.floor(k / 3) * .5, -D / 2 + .2, g));
 }
 function criarBoneco(a) {
@@ -384,6 +435,7 @@ function criarBoneco(a) {
   if (v.acess === "oculos") caixa(.5, .12, .03, preto, 0, .04, .33, cabeca);
   if (v.acess === "gravata") caixa(.1, .42, .02, preto, 0, 1.2, .19, corpo);
   if (v.acess === "prancheta") caixa(.3, .4, .04, mat("#fef3c7"), .55, 1.0, .2, corpo);
+  if (v.acess === "celular") caixa(.2, .36, .05, mat("#111", { emissive: "#22d3ee", emissiveIntensity: .3 }), .5, 1.05, .25, corpo);
   if (v.acess === "etiqueta") caixa(.22, .13, .02, mat("#ffffff"), .18, 1.3, .19, corpo);
   grupo.scale.setScalar(.95);
   return { grupo, corpo, pernas, bracos, cabeca, roupa, corOriginal: new THREE.Color(a.cor), pausaAte: 0 };
@@ -453,7 +505,7 @@ function ajustar() {
 }
 function vista(nome, imediato = false) {
   const longe = camera.aspect < .9 ? 1.6 : 1;
-  const V = { predio: [[24 * longe, 15, 40 * longe], [0, 11, 0]], rua: [[17 * longe, 1.8, 32 * longe], [0, 8, 0]], topo: [[0, 62, 30], [0, 10, 0]] }[nome];
+  const V = { predio: [[26 * longe, 17, 44 * longe], [0, 13, 0]], rua: [[17 * longe, 1.8, 32 * longe], [0, 8, 0]], topo: [[0, 62, 30], [0, 10, 0]] }[nome];
   voo.pos = new THREE.Vector3(...V[0]); voo.alvo = new THREE.Vector3(...V[1]);
   if (imediato) { camera.position.copy(voo.pos); controles.target.copy(voo.alvo); controles.update(); voo.ativo = false; } else voo.ativo = true;
 }
@@ -480,6 +532,7 @@ function cartao(a) {
   const acoes = [];
   if (a.acao) acoes.push(`<button class="btn prim" data-acao="${a.acao}" data-ag="${a.id}" ${ocupados.has(a.id) || (a.id === "followup" && a.parado) ? "disabled" : ""}>${ocupados.has(a.id) ? "Trabalhando…" : esc(a.botao)}</button>`);
   if (a.id === "followup") acoes.push(a.parado ? `<button class="btn" data-acao="retomar-fu" data-ag="followup">Retomar follow-ups</button>` : `<button class="btn perigo" data-acao="parar-fu" data-ag="followup">Parar follow-ups</button>`);
+  if (a.id === "marketing") acoes.push(`<button class="btn" data-acao="ver-mkt" data-ag="marketing">Ver pauta</button>`);
   if (a.id === "estrategista") acoes.push(`<button class="btn" data-acao="estrategista" data-valor="${a.desligado ? 1 : 0}" data-ag="estrategista">${a.desligado ? "Ligar" : "Desligar"}</button>`);
   return `<div class="ag ${selecionado === a.id ? "sel" : ""}" data-agente="${a.id}">
     <div class="l1"><span class="cor" style="background:${a.cor}"></span><b class="nome">${esc(a.nome)}</b><span class="cargo">${esc(a.cargo)}</span><span class="andar-tag">${a.andar ? `${a.andar}º ANDAR` : "TÉRREO"}</span>${st}</div>
@@ -543,8 +596,14 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-acao]");
   if (b) {
     const acao = b.dataset.acao, ag = b.dataset.ag;
+    if (acao === "ver-mkt") { abrirPauta(); return; }
     b.disabled = true;
-    if (["etiquetar", "separar", "reler", "followup"].includes(acao)) { ocupados.add(ag); inicio[ag] = Date.now(); selecionado = ag; mostrar.ultima = null; mostrar(estado); focar(ag); }
+    if (acao === "mkt-contas") {
+      try { await api("POST", { acao, valor: $("mkt-contas").value }); b.textContent = "Salvo ✓"; await abrirPauta(mkt?.pauta?.data || ""); } catch (e) { b.textContent = e.message; }
+      return;
+    }
+    if (acao === "marketing" && !$("modal-mkt").hidden) $("modal-mkt").hidden = true;
+    if (["etiquetar", "separar", "reler", "followup", "marketing"].includes(acao)) { ocupados.add(ag); inicio[ag] = Date.now(); selecionado = ag; mostrar.ultima = null; mostrar(estado); focar(ag); }
     try { await api("POST", { acao, valor: b.dataset.valor === "1" }); } catch (e) { $("erro-time").textContent = e.message; ocupados.delete(ag); }
     setTimeout(atualizar, 1500);
     return;
@@ -566,6 +625,54 @@ $("form-login").addEventListener("submit", async (ev) => {
   guardar(sessao);
   telaTime();
 });
+// ================================================================ pauta de marketing (Nina)
+let mkt = null;
+const linhaMkt = (rotulo, valor) => (valor ? `<div><em>${rotulo}:</em> ${esc(valor)}</div>` : "");
+function textoStory(x) { return [`${x.horario} · ${x.tipo}`, x.cena && `Cena: ${x.cena}`, x.fala && `Fala: "${x.fala}"`, x.textoNaTela && `Texto na tela: "${x.textoNaTela}"`, x.figurinha && `Figurinha: ${x.figurinha}`, x.produto && `Produto: ${x.produto}`].filter(Boolean).join("\n"); }
+function textoReels(r) { return [`🎬 ${r.nome} (${r.duracao})`, `Inspirado em: ${r.inspiradoEm}`, `Cenário: ${r.cenario}`, `Gancho (0–3s): "${r.ganchoFala}" | Na tela: "${r.ganchoTela}"`, ...r.cortes.map((c) => `• "${c.fala}" | Na tela: "${c.naTela}"`), `Chamada final: "${r.chamadaFinal}"`, `Legenda: ${r.legenda}`, `Melhor horário: ${r.melhorHorario}`].join("\n"); }
+function desenharPauta() {
+  const p = mkt?.pauta;
+  const datas = (mkt?.datas || []).map((d) => `<option value="${d}" ${p?.data === d ? "selected" : ""}>${d.split("-").reverse().join("/")}</option>`).join("");
+  const config = `<div class="bloco"><h4>Lojas de referência (Instagram)</h4>
+    <p style="color:var(--suave)">${mkt?.instagram ? "Leio os posts dessas lojas pela API do Instagram." : "Para ler os posts pelo Instagram, coloque META_ACCESS_TOKEN e IG_USER_ID (os mesmos do app Agente) na Vercel. Enquanto isso, procuro essas lojas na pesquisa da internet."}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="mkt-contas" style="flex:1;min-width:200px" placeholder="@loja1, @loja2, @loja3" value="${esc((mkt?.contas || []).map((c) => `@${c}`).join(", "))}"><button class="btn" data-acao="mkt-contas" data-ag="marketing">Salvar</button></div></div>`;
+  let corpo = `<div class="bloco"><p>Ainda não tem pauta. Toque em <b>Gerar pauta do dia</b>: leva uns 2 a 4 minutos.</p></div>`;
+  if (p) {
+    const r = p.resumo || {};
+    corpo = `<div class="bloco"><h4>Resumo do dia</h4>
+      <p><b>Época:</b> ${esc(r.epoca)}</p><p><b>O que as lojas estão fazendo:</b> ${esc(r.oQueAsLojasFizeram)}</p>
+      <p><b>O que os clientes pediram:</b> ${esc(r.oQueOsClientesPediram)}</p><p><b>Estratégia do dia:</b> ${esc(r.estrategiaDoDia)}</p>
+      ${r.observacoes ? `<p><b>Observações:</b> ${esc(r.observacoes)}</p>` : ""}</div>
+    <div class="bloco"><h4>Ideias</h4><div class="lista-mkt">${(p.ideias || []).map((i) => `<div class="item-mkt"><div class="cab">${esc(i.titulo)} <span class="status">${esc(i.formato)}</span></div><div>${esc(i.porque)}</div></div>`).join("")}</div></div>
+    <div class="bloco"><h4>Stories (${(p.stories || []).length}) <button class="btn" data-copiar="stories">Copiar todos</button></h4><div class="lista-mkt">${(p.stories || []).map((x, k) => `<div class="item-mkt"><div class="cab">${esc(x.horario)} · ${esc(x.tipo)} <button class="btn" data-copiar="story:${k}">Copiar</button></div>${linhaMkt("Cena", x.cena)}${linhaMkt("Fala", x.fala && `"${x.fala}"`)}${linhaMkt("Texto na tela", x.textoNaTela)}${linhaMkt("Figurinha", x.figurinha)}${linhaMkt("Produto", x.produto)}</div>`).join("")}</div></div>
+    <div class="bloco"><h4>Reels</h4><div class="lista-mkt">${(p.reels || []).map((x, k) => `<div class="item-mkt"><div class="cab">🎬 ${esc(x.nome)} · ${esc(x.duracao)} <button class="btn" data-copiar="reels:${k}">Copiar</button></div>${linhaMkt("Inspirado em", x.inspiradoEm)}${linhaMkt("Cenário", x.cenario)}${linhaMkt("Gancho (0–3s)", `"${x.ganchoFala}" · na tela: "${x.ganchoTela}"`)}${(x.cortes || []).map((c) => `<div>• "${esc(c.fala)}" <em>· na tela:</em> "${esc(c.naTela)}"</div>`).join("")}${linhaMkt("Chamada final", x.chamadaFinal)}${linhaMkt("Legenda", x.legenda)}${linhaMkt("Melhor horário", x.melhorHorario)}</div>`).join("")}</div></div>
+    ${(p.fontes || []).length ? `<div class="bloco fontes"><h4>Fontes da pesquisa</h4>${p.fontes.map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`).join("")}</div>` : ""}
+    ${(p.avisos || []).length ? `<div class="bloco"><h4>Avisos</h4>${p.avisos.map((a) => `<p>${esc(a)}</p>`).join("")}</div>` : ""}`;
+  }
+  $("conteudo-mkt").innerHTML = `<header><h3>📣 Pauta de marketing · Nina</h3>${datas ? `<select id="mkt-data">${datas}</select>` : ""}<button class="btn prim" data-acao="marketing" data-ag="marketing">Gerar pauta do dia</button><button class="btn fechar" data-fechar>Fechar</button></header>${corpo}${config}`;
+}
+async function abrirPauta(data = "") {
+  $("modal-mkt").hidden = false;
+  $("conteudo-mkt").innerHTML = `<p style="color:var(--suave)">Abrindo a pauta…</p>`;
+  try {
+    const r = await fetch(`/api/modo?alvo=time&ver=marketing${data ? `&data=${data}` : ""}`, { headers: { "x-crm-sessao": sessao?.access_token || "" } });
+    mkt = await r.json();
+    if (!r.ok) throw new Error(mkt.erro || `erro ${r.status}`);
+    desenharPauta();
+  } catch (e) { $("conteudo-mkt").innerHTML = `<p class="erro">${esc(e.message)}</p><button class="btn" data-fechar>Fechar</button>`; }
+}
+$("modal-mkt").addEventListener("click", async (ev) => {
+  if (ev.target.id === "modal-mkt" || ev.target.closest("[data-fechar]")) { $("modal-mkt").hidden = true; return; }
+  const cp = ev.target.closest("[data-copiar]");
+  if (cp && mkt?.pauta) {
+    const [tipo, k] = cp.dataset.copiar.split(":");
+    const p = mkt.pauta;
+    const texto = tipo === "stories" ? p.stories.map(textoStory).join("\n\n") : tipo === "story" ? textoStory(p.stories[k]) : textoReels(p.reels[k]);
+    try { await navigator.clipboard.writeText(texto); cp.textContent = "Copiado ✓"; } catch { cp.textContent = "Não copiou"; }
+  }
+});
+$("modal-mkt").addEventListener("change", (ev) => { if (ev.target.id === "mkt-data") abrirPauta(ev.target.value); });
+
 window.__time = { bonecos, selecionar, vista, pronto: () => Boolean(renderer) };
 (async () => {
   cfg = await fetch("/api/config", { cache: "no-store" }).then((r) => r.json()).catch(() => null);

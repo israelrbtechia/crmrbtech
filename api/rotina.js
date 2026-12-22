@@ -1,6 +1,6 @@
 import { ambiente } from "../lib/ambiente.js";
 import { usuarioDoCrm } from "../lib/auth.js";
-import { rotina } from "../lib/atendimento.js";
+import { rotina, marketingDevido } from "../lib/atendimento.js";
 
 /**
  * Follow-ups e leads perdidos. Chamada pela agenda da Vercel (uma vez por dia, com CRON_SECRET),
@@ -16,7 +16,16 @@ async function autorizado(request) {
 export async function GET(request) {
   if (!(await autorizado(request))) return Response.json({ erro: "não autorizado" }, { status: 401 });
   try {
-    return Response.json(await rotina({ limite: 3 }));
+    const r = await rotina({ limite: 3 });
+    // Pauta de marketing do dia (uma vez, a partir das 8 h): roda numa chamada própria, com os seus 300 s.
+    if (await marketingDevido().catch(() => false)) {
+      const env = ambiente();
+      const cron = process.env.CRON_SECRET?.trim();
+      const u = new URL("/api/modo?alvo=time", request.url);
+      if (!cron && env.ZAPI_WEBHOOK_SEGREDO) u.searchParams.set("chave", env.ZAPI_WEBHOOK_SEGREDO);
+      if (cron || env.ZAPI_WEBHOOK_SEGREDO) r.marketing = await fetch(u, { method: "POST", headers: cron ? { authorization: `Bearer ${cron}` } : {}, signal: AbortSignal.timeout(8000) }).then((x) => x.status).catch((e) => e.message);
+    }
+    return Response.json(r);
   } catch (e) {
     console.error(e);
     return Response.json({ erro: e.message }, { status: 500 });

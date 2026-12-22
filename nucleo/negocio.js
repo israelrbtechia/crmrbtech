@@ -66,6 +66,38 @@ export function partesBR(d) {
 export const deBR = (ano, mes, dia, hora = 0, minuto = 0) => new Date(Date.UTC(ano, mes - 1, dia, hora + 3, minuto));
 const p2 = (n) => String(n).padStart(2, "0");
 export const dataLocalISO = (d) => { const p = partesBR(d); return `${p.ano}-${p2(p.mes)}-${p2(p.dia)}`; };
+
+// ---------------------------------------------------------------- datas comerciais (do app Agente de Reels e Stories)
+const diaUTC = (a, m, d) => Date.UTC(a, m - 1, d);
+const somaDias = (ms, n) => ms + n * 864e5;
+const semanaDe = (ms) => new Date(ms).getUTCDay();
+function pascoaUTC(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return diaUTC(ano, Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1);
+}
+function enesimoDia(ano, mes, semana, n) { let d = diaUTC(ano, mes, 1); while (semanaDe(d) !== semana) d = somaDias(d, 1); return somaDias(d, 7 * (n - 1)); }
+function blackFridayUTC(ano) { let d = diaUTC(ano, 11, 30); while (semanaDe(d) !== 5) d = somaDias(d, -1); return d; }
+function datasComerciaisDoAno(ano) {
+  const p = pascoaUTC(ano), bf = blackFridayUTC(ano);
+  return [
+    ["Ano Novo", diaUTC(ano, 1, 1)], ["Volta às aulas (fevereiro)", diaUTC(ano, 2, 1)], ["Carnaval", somaDias(p, -47)],
+    ["Dia do Consumidor", diaUTC(ano, 3, 15)], ["Páscoa", p], ["Dia das Mães", enesimoDia(ano, 5, 0, 2)], ["Dia dos Namorados", diaUTC(ano, 6, 12)],
+    ["Dia dos Pais", enesimoDia(ano, 8, 0, 2)], ["Lançamento do novo iPhone (data aproximada, a Apple anuncia em setembro)", enesimoDia(ano, 9, 2, 2)],
+    ["Dia do Cliente", diaUTC(ano, 9, 15)], ["Dia das Crianças", diaUTC(ano, 10, 12)], ["Black Friday", bf], ["Cyber Monday", somaDias(bf, 3)],
+    ["Prazo da 1ª parcela do 13º salário", diaUTC(ano, 11, 30)], ["Começo da alta temporada de verão em Florianópolis", diaUTC(ano, 12, 15)],
+    ["Prazo da 2ª parcela do 13º salário", diaUTC(ano, 12, 20)], ["Natal", diaUTC(ano, 12, 25)],
+  ];
+}
+/** Datas comerciais de hoje até `dias` à frente (horário de Brasília), da mais próxima para a mais distante. */
+export function proximasDatasComerciais(agora = new Date(), dias = 45) {
+  const h = partesBR(agora), hoje = diaUTC(h.ano, h.mes, h.dia);
+  const fmt = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`; };
+  return [...datasComerciaisDoAno(h.ano), ...datasComerciaisDoAno(h.ano + 1)]
+    .map(([nome, ms]) => ({ nome, data: fmt(ms), diasAte: Math.round((ms - hoje) / 864e5) }))
+    .filter((d) => d.diasAte >= 0 && d.diasAte <= dias)
+    .sort((a, b) => a.diasAte - b.diasAte);
+}
 export const horaLocal = (d) => { const p = partesBR(d); return `${p2(p.hora)}:${p2(p.minuto)}`; };
 /** "2026-11-25T14:00" (Brasília) -> Date */
 export const deLocal = (s) => { const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/); return m ? deBR(+m[1], +m[2], +m[3], +m[4], +m[5]) : null; };
@@ -1730,6 +1762,173 @@ produto: o aparelho vendido, curto. valor: o valor da venda em reais (0 se não 
     return { relidas: lista.length, achados };
   }
 
+  // ---------------------------------------------------------------- setor de marketing (time comercial)
+  // A inteligência do app Agente de Reels e Stories (estratégia da época, o que as lojas de referência
+  // fizeram, regras de roteiro) somada ao que só o CRM sabe: o que os clientes pediram hoje, o que vendeu,
+  // as objeções e o estoque do site.
+  const TXT = { type: "string" };
+  const SCHEMA_MARKETING = {
+    type: "object", additionalProperties: false, required: ["resumo", "ideias", "stories", "reels"],
+    properties: {
+      resumo: {
+        type: "object", additionalProperties: false, required: ["epoca", "oQueAsLojasFizeram", "oQueOsClientesPediram", "estrategiaDoDia", "observacoes"],
+        properties: {
+          epoca: { ...TXT, description: "Momento comercial e datas próximas que pesam hoje." },
+          oQueAsLojasFizeram: { ...TXT, description: "O que as lojas de referência e o mercado estão fazendo hoje/ontem (posts, ofertas, formatos, trends). Diga se não houve dado." },
+          oQueOsClientesPediram: { ...TXT, description: "O que os clientes da loja mais pediram e perguntaram no WhatsApp nos últimos dias, e as objeções." },
+          estrategiaDoDia: { ...TXT, description: "A linha do dia em 2 a 4 frases: objetivo, oferta principal, ritmo." },
+          observacoes: { ...TXT, description: "Avisos: dado faltando, oferta que não existe e seria boa etc. Vazio se nada." },
+        },
+      },
+      ideias: { type: "array", items: { type: "object", additionalProperties: false, required: ["titulo", "porque", "formato"], properties: { titulo: TXT, porque: { ...TXT, description: "Por que deve funcionar hoje, ligado ao que as lojas fazem ou ao que os clientes pedem." }, formato: { ...TXT, description: "story, reels, post ou carrossel" } } } },
+      stories: {
+        type: "array",
+        items: {
+          type: "object", additionalProperties: false, required: ["horario", "tipo", "cena", "fala", "textoNaTela", "figurinha", "produto"],
+          properties: { horario: { ...TXT, description: "ex.: 09:30" }, tipo: { ...TXT, description: "Bastidor, produto, prova social, enquete, dica, oferta, contagem regressiva..." }, cena: { ...TXT, description: "O que filmar e como enquadrar." }, fala: { ...TXT, description: "O que o dono fala. Vazio se for só imagem e texto." }, textoNaTela: TXT, figurinha: { ...TXT, description: "Enquete, caixa de perguntas, quiz, link do WhatsApp... Vazio se nenhuma." }, produto: { ...TXT, description: "Produto do estoque ou vazio." } },
+        },
+      },
+      reels: {
+        type: "array",
+        items: {
+          type: "object", additionalProperties: false, required: ["nome", "inspiradoEm", "duracao", "cenario", "ganchoFala", "ganchoTela", "cortes", "chamadaFinal", "legenda", "melhorHorario"],
+          properties: {
+            nome: TXT, inspiradoEm: { ...TXT, description: "Padrão, post de referência (link) ou pedido dos clientes que inspirou." }, duracao: { ...TXT, description: "em segundos" }, cenario: TXT,
+            ganchoFala: { ...TXT, description: "Fala dos primeiros 3 segundos." }, ganchoTela: { ...TXT, description: "Texto na tela dos primeiros 3 segundos." },
+            cortes: { type: "array", items: { type: "object", additionalProperties: false, required: ["fala", "naTela"], properties: { fala: TXT, naTela: TXT } } },
+            chamadaFinal: TXT, legenda: { ...TXT, description: "Pronta, com chamada para o WhatsApp e até 5 hashtags." }, melhorHorario: TXT,
+          },
+        },
+      },
+    },
+  };
+  /** O que os clientes pediram nos últimos dias (conversas já carregadas), para o marketing falar do que vende. */
+  function pulsoDosClientes(agora = new Date(), dias = 2) {
+    const limite = agora.getTime() - dias * 864e5;
+    const ativos = S.contatos.filter((c) => !c.teste && !["fornecedor", "pessoal"].includes(c.categoria) && new Date(c.atualizadoEm || 0).getTime() >= limite);
+    const interesses = {};
+    for (const c of ativos) { const i = String(c.interesse || "").trim(); if (i) interesses[i] = (interesses[i] || 0) + 1; }
+    const perguntas = [];
+    for (const c of ativos) {
+      const msgs = (S.conv[c.id]?.mensagens || []).filter((m) => m.de === "cliente" && m.texto && new Date(m.em).getTime() >= limite).slice(-3);
+      for (const m of msgs) perguntas.push(`${c.origemLead === "anuncio" ? "[anúncio] " : ""}${cortar(m.texto, 140)}`);
+    }
+    const objecoes = S.contatos.filter((c) => c.estrategia?.em && new Date(c.estrategia.em).getTime() >= agora.getTime() - 7 * 864e5).map((c) => `${c.interesse || "?"}: ${c.estrategia.motivos?.[0] || ""}`);
+    const vendas = S.contatos.filter((c) => c.fechadoEm && new Date(c.fechadoEm).getTime() >= agora.getTime() - 7 * 864e5).map((c) => `${c.interesse || "aparelho"}${c.valor ? ` (${brl(c.valor)})` : ""}`);
+    return {
+      conversas: ativos.length,
+      anuncio: ativos.filter((c) => c.origemLead === "anuncio").length,
+      interesses: Object.entries(interesses).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([i, n]) => `${i} (${n})`),
+      perguntas: perguntas.slice(-40),
+      objecoes: objecoes.slice(0, 10),
+      vendas: vendas.slice(0, 15),
+    };
+  }
+  function promptMarketing(qtdStories) {
+    return `Você é o setor de marketing da ${S.config.marca.nome}, uma loja de iPhones e celulares em Florianópolis. Todo dia você entrega ao dono a pauta de conteúdo do dia: ideias, stories e reels prontos para gravar com o celular, sozinho, em poucos minutos cada.
+
+## O que você recebe
+- A data de hoje e as datas comerciais das próximas semanas.
+- Uma pesquisa de hoje sobre o que as lojas de celular e o mercado estão fazendo (ofertas, formatos, trends, notícias de tecnologia) e, quando houver, os posts e reels recentes das lojas de referência, como vieram da API do Instagram.
+- O pulso dos clientes da loja: o que pediram e perguntaram no WhatsApp nos últimos 2 dias, o que vendeu na semana e as objeções de preço. Isso é ouro: conteúdo que responde ao que o cliente está perguntando vende.
+- Os dados reais da loja: produtos, preços, condições, benefícios e a ação do dia.
+
+## Etapa 1 — O que as lojas estão fazendo hoje
+Foque no que foi publicado hoje e ontem. Nos posts das lojas de referência, compare o engajamento (curtidas + 2 × comentários) de cada post com os outros da mesma conta: o que se destacou, qual formato, gancho, oferta e chamada. Ignore sorteios. Se não houver dado das lojas, diga isso e apoie a pauta na época, na pesquisa e nos clientes.
+
+## Etapa 2 — Estratégia do dia
+Olhe as datas comerciais e decida o que pesa hoje: aquecimento, contagem regressiva, a data em si ou o pós. Pense no dia da semana, no momento do mês (salário, 13º, temporada de verão em Florianópolis) e no que os clientes estão pedindo. A estratégia do dia é uma só, clara, e tudo serve a ela.
+
+## Etapa 3 — Pauta do dia
+- 3 ideias rápidas de conteúdo (título, por que funciona hoje e formato).
+- Exatamente ${qtdStories} stories em sequência ao longo do dia, com horário: abertura, bastidores, produto, prova social, interação, educação, oferta e chamada para o WhatsApp. Não repita o mesmo tipo três vezes seguidas. Figurinha de interação em pelo menos um quarto deles.
+- 2 reels com formatos diferentes. O gancho é o mais importante: prende nos primeiros 3 segundos.
+
+## Regras
+- Adapte a fórmula, nunca o conteúdo. Não reaproveite frases, artes, trilhas ou bordões de outras lojas, nem material com direitos (logo, cena de filme, música).
+- Use só produtos, preços e condições que estão nos dados da loja. Nunca invente preço, especificação, garantia ou promoção; se uma oferta seria boa e não existe, sugira em "observacoes". Nunca mostre a porcentagem de juros do cartão.
+- Escreva as falas como o dono fala: português do Brasil, manezinho de Floripa, frases curtas, natural, sem cara de anúncio.
+- Não fale mal de concorrentes nem de outras lojas. Nada de tragédia, política, religião ou polêmica.
+- Cada story se grava em menos de um minuto, com o celular.
+
+# Dados da loja
+${promptSistema()}`;
+  }
+  /**
+   * Pauta de marketing do dia. `pesquisa` é o texto da pesquisa na internet (feita antes, com fontes);
+   * `lojas` são os posts das lojas de referência (API do Instagram), quando houver.
+   */
+  async function pautaMarketing({ agora = new Date(), pesquisa = "", lojas = [], proprios = [], avisos = [] } = {}) {
+    const qtd = Math.min(20, Math.max(4, Number(S.config.marketing?.stories) || 10));
+    const datas = proximasDatasComerciais(agora).map((d) => `- ${d.nome}: ${d.data} (${d.diasAte === 0 ? "hoje" : `em ${d.diasAte} dia(s)`})`).join("\n");
+    const pulso = pulsoDosClientes(agora);
+    const hoje = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "full" }).format(agora);
+    const msg = `Hoje é ${hoje}. Os horários dos posts (timestamp) estão em UTC; Florianópolis é UTC−3.
+
+## Datas comerciais próximas
+${datas || "Nenhuma nas próximas semanas."}
+
+## Pesquisa de hoje: o que as lojas e o mercado estão fazendo
+${pesquisa || "Pesquisa indisponível hoje."}
+
+## Posts das lojas de referência (Instagram, últimos 3 dias)
+${lojas.length ? JSON.stringify(lojas).slice(0, 30000) : "Sem dados do Instagram (lojas de referência não configuradas ou sem acesso à API)."}
+
+## Posts recentes da própria loja
+${proprios.length ? JSON.stringify(proprios).slice(0, 8000) : "Sem dados."}
+
+## Pulso dos clientes (WhatsApp, últimos 2 dias)
+- Conversas ativas: ${pulso.conversas} (${pulso.anuncio} vindas de anúncio)
+- Mais procurados: ${pulso.interesses.join(", ") || "sem dado"}
+- Vendas da semana: ${pulso.vendas.join(", ") || "nenhuma registrada"}
+- Objeções de preço da semana: ${pulso.objecoes.join(" | ") || "nenhuma"}
+- O que perguntaram:
+${pulso.perguntas.map((p) => `  • ${p}`).join("\n") || "  • sem mensagens"}
+
+## Avisos da coleta
+${avisos.length ? avisos.map((a) => `- ${a}`).join("\n") : "Nenhum."}
+
+Monte a pauta de marketing de hoje.`;
+    const r = await chamar({
+      model: S.config.marketing?.modelo || "claude-opus-5-5",
+      system: promptMarketing(qtd),
+      messages: [{ role: "user", content: msg }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_MARKETING } },
+    });
+    if (r.stop_reason !== "end_turn") throw new Error(`a IA parou antes do fim (${r.stop_reason})`);
+    const pauta = JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+    return { ...pauta, data: dataLocalISO(agora), geradoEm: agora.toISOString(), pulso, avisos };
+  }
+  /** Pesquisa na internet do que as lojas de celular e o mercado estão fazendo hoje (com fontes). */
+  async function pesquisaMarketing({ agora = new Date(), contas = [] } = {}) {
+    const hoje = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "full" }).format(agora);
+    const mensagens = [{ role: "user", content: `Hoje é ${hoje}. Pesquise o que está acontecendo HOJE e nos últimos dias no mercado de iPhones e celulares no Brasil e em Florianópolis: ofertas e campanhas que as lojas de celular estão fazendo, lançamentos e notícias da Apple e de celulares, trends e áudios em alta no Instagram e no TikTok que dá para usar numa loja de celular, e assuntos do momento leves (futebol, séries, memes).${contas.length ? ` Procure também o que estas lojas de referência têm postado: ${contas.map((c) => `@${c}`).join(", ")}.` : ""}
+Responda em tópicos curtos (no máximo 25 linhas), cada um com a data quando souber. Sem tragédia, política, religião ou polêmica.` }];
+    const fontes = new Map();
+    let texto = "";
+    for (let rodada = 0; rodada < 3; rodada++) {
+      const r = await chamar({
+        model: S.config.marketing?.modeloPesquisa || S.config.marketing?.modelo || "claude-opus-5-5",
+        max_tokens: 8000,
+        system: `Você pesquisa o mercado para o setor de marketing da ${S.config.marca.nome}, loja de iPhones e celulares em Florianópolis.`,
+        messages: mensagens,
+        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "BR", region: "SC", city: "Florianópolis", timezone: FUSO } }],
+        output_config: { effort: "low" },
+      });
+      const partes = [];
+      for (const b of r.content) {
+        if (b.type === "server_tool_use" || b.type === "web_search_tool_result") { partes.length = 0; continue; }
+        if (b.type !== "text") continue;
+        partes.push(b.text);
+        for (const c of b.citations || []) if (c.type === "web_search_result_location" && !fontes.has(c.url)) fontes.set(c.url, { titulo: c.title || c.url, url: c.url });
+      }
+      texto += partes.join("");
+      if (r.stop_reason !== "pause_turn") break;
+      mensagens.push({ role: "assistant", content: r.content });
+    }
+    return { texto: texto.trim(), fontes: [...fontes.values()].slice(0, 12) };
+  }
+
   // ---------------------------------------------------------------- releitura: a IA realoca os contatos
   const PISTAS_ANUNCIO = `Sinais de que veio de tráfego pago (anúncio no Instagram, Facebook, Marketplace, TikTok ou Google), mesmo sem mensagem pronta: fala em "anúncio", "post", "story", "vídeo", "vi no insta/face"; pergunta direto por um aparelho e preço como quem viu uma oferta ("esse 13 ainda tem?", "quanto tá o 14?", "valor?", "ainda disponível?", "tem esse?"); cita uma promoção ou um preço que a loja anunciou; manda print ou link de anúncio; número novo que já chega querendo comprar um aparelho específico, sem dizer que é cliente, conhecido ou indicação.
 Sinais de que NÃO veio de anúncio: já é cliente ("comprei aí", "sou cliente"), indicação ("fulano me passou teu número"), conhecido do dono, assunto pessoal, fornecedor, ou quem só quer conserto e já conhece a loja.`;
@@ -2567,6 +2766,6 @@ ${linhas.join("\n")}`;
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estrategiaComercial, separarVendasFechadas, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estrategiaComercial, separarVendasFechadas, pautaMarketing, pesquisaMarketing, pulsoDosClientes, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }
