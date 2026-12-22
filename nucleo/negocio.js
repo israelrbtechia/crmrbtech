@@ -447,6 +447,8 @@ export function criarNucleo(S, ctx = {}) {
   function adicionarMensagem(contatoId, de, texto, extra = {}) {
     const conv = conversa(contatoId);
     const m = { id: uid("m"), de, texto, em: agoraISO(), ...extra };
+    // O dono respondeu (celular ou CRM): o que o cliente disse antes já foi respondido; a IA não responde de novo.
+    if (de === "dono" && !extra.historico) for (const x of conv.mensagens) if (x.de === "cliente" && !x.naIA) x.naIA = true;
     conv.mensagens.push(m);
     const c = contato(contatoId);
     if (c) {
@@ -685,6 +687,7 @@ export function criarNucleo(S, ctx = {}) {
 
   # Jeito de atender (sempre)
   - Entenda o cliente mesmo com erros de português, abreviações, palavras grudadas ou trocadas e áudio mal transcrito ("ifone", "14 pro maz", "qnto", "vcs", "tem o 13 de 128 gb branco?"). Entenda pelo contexto, sem corrigir nem comentar o erro. Só pergunte se realmente não der para entender, de um jeito leve.
+  - Antes de responder, leia a CONVERSA COMPLETA da nota de sistema: ela tem tudo, inclusive o que o dono respondeu pessoalmente pelo celular. Nunca responda de novo o que a loja já respondeu e nunca diga que vai confirmar ou verificar algo que já foi respondido; continue do ponto da última mensagem da loja.
   - Antes de perguntar qualquer coisa, releia a conversa inteira, inclusive as várias mensagens que o cliente mandou em seguida. Nunca pergunte o que ele já disse (modelo, armazenamento, cor, novo ou seminovo, forma de pagamento, nome, usado de entrada...): use a informação.
   - Uma pergunta por vez. Não faça interrogatório.
   - Responda TUDO o que o cliente disse, na ordem que importa para ele, numa resposta só: se ele fez uma oferta, disse que busca ("eu busco" = retirada na loja, sem taxa), mandou o modelo e perguntou o preço, cubra isso antes de perguntar outra coisa.
@@ -1942,6 +1945,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
       const pendente = S.aprovacoes.some((a) => a.contatoId === contatoId && a.status === "pendente" && a.tipo !== "desconto" && a.tipo !== "reativacao");
       const jaDisse = (S.conv[contatoId]?.mensagens || []).filter((m) => m.de === "ia").slice(-3).some((m) => RE_CONFIRMANDO.test(m.texto || ""));
       if (!pendente && jaConfirmado(contatoId).length) problemas.push("disse que vai confirmar, mas o dono já confirmou: afirme com segurança");
+      else if (!pendente) problemas.push("disse que vai confirmar ou verificar, mas não pediu nada a ninguém (nenhuma aprovação ou decisão aberta): leia a conversa completa e responda com o que já foi dito; se precisar mesmo confirmar, use pedir_aprovacao_dono ou pedir_decisao_dono");
       else if (pendente && jaDisse) problemas.push("repetiu que está confirmando (já disse antes): fale de outra coisa útil ou só responda o que ele perguntou");
     }
     const partes = partesDoTexto(texto).filter((p) => !MARCA_AUDIO.test(p));
@@ -1964,6 +1968,18 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     if (repetida) problemas.push(`repetiu uma pergunta que já tinha feito ("${cortar(repetida, 120)}"): não pergunte de novo; responda só o que o cliente perguntou por último`);
     return problemas;
   }
+  /** A conversa inteira, em ordem, como o cliente vê no WhatsApp (inclui o que o dono respondeu pessoalmente). */
+  function conversaCompleta(contatoId, novas = []) {
+    const ids = new Set(novas.map((m) => m.id));
+    const linhas = (S.conv[contatoId]?.mensagens || []).filter((m) => m.de !== "evento").slice(-40).map((m) => {
+      const quem = m.de === "cliente" ? "CLIENTE" : m.de === "dono" ? "LOJA (o dono, pessoalmente)" : "LOJA (você, a IA)";
+      return `[${dataHora(m.em)}] ${quem}${m.tipo === "audio" ? " (áudio)" : ""}${ids.has(m.id) ? " [NOVA]" : ""}: ${cortar(m.texto || "", 500)}`;
+    });
+    if (!linhas.length) return "";
+    return `# CONVERSA COMPLETA (em ordem, como o cliente vê no WhatsApp)
+Leia tudo antes de responder. Responda só o que ainda não foi respondido (as mensagens [NOVA]), continuando do ponto da última mensagem da LOJA. Se a loja (você ou o dono) já respondeu, não responda de novo e não diga que vai confirmar ou verificar o que já foi dito. Se não sobrou nada para responder, escreva só [SEM RESPOSTA].
+${linhas.join("\n")}`;
+  }
   async function executarAgente(contatoId, { extra = {} } = {}) {
     const c = contato(contatoId);
     if (!c) return { texto: "", nada: true };
@@ -1982,7 +1998,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
         const primeiraResposta = !conv.mensagens.some((m) => m.de === "ia" || m.de === "dono");
         const pedirAudio = !extra.followup && modoAudio !== "desligado" && (veioAudio || (modoAudio === "espelhar_primeira" && primeiraResposta));
         conv.api.push({ role: "user", content: [{ type: "text", text: novas.length ? novas.map((m) => (m.tipo === "audio" ? `[mensagem de áudio do cliente, transcrita] ${m.texto}` : m.texto)).join("\n") : "(o cliente não mandou mensagem nova; veja a mensagem de sistema)" }] });
-        conv.api.push({ role: "system", content: notaDeSistema(c, notas, { pedirAudio, veioAudio }) });
+        conv.api.push({ role: "system", content: `${notaDeSistema(c, notas, { pedirAudio, veioAudio })}\n\n${conversaCompleta(contatoId, novas)}` });
 
         let final = null;
         for (let volta = 0; volta < 10; volta++) {
