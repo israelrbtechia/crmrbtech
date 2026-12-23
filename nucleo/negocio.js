@@ -1594,18 +1594,45 @@ Escreva tudo em português do Brasil.`;
   const ultimaDaLoja = (contatoId) => [...(S.conv[contatoId]?.mensagens || [])].reverse().find((m) => m.de === "ia" || m.de === "dono")?.texto || "";
   /** Regras de toda mensagem de retomada (follow-up, reativação, repescagem). */
   const REGRAS_RETOMADA = (contatoId) => `REGRAS DESTA MENSAGEM: no máximo 2 frases curtas (até uns 200 caracteres) e UMA pergunta. NÃO repita preços, condições, garantia ou qualquer informação que a loja já mandou (a última mensagem da loja foi: "${cortar(ultimaDaLoja(contatoId), 240)}"). Traga algo NOVO: oferecer fotos ou vídeo do aparelho, um benefício que ainda não foi dito, ajudar a escolher entre as opções que ele recebeu, perguntar para que ele vai usar; ou refaça a pergunta que ficou sem resposta de outro jeito, mais simples. Não invente o que o cliente disse ou sentiu: só fale em "pensar" se ele disse que ia pensar. Nada de frase pronta de robô ("passando pra ver", "só passando", "conseguiu pensar"). Ex.: a loja passou o 16 Pro de 128 e de 256 com preço, perguntou o armazenamento e ele sumiu -> "E aí! Ficou na dúvida entre o de 128 e o de 256? Te mando umas fotos do 16 Pro agora 😉".`;
+  /**
+   * Quem recebe a oferta disparada pelo dono. publico: "todos" (quem quis comprar + quem comprou),
+   * "naocompraram" ou "compradores". Fora: teste, fornecedor, pessoal, assistência, "só eu respondo",
+   * pedido com o dono, conversa acontecendo agora, quem já recebeu esta oferta ou outra nos últimos 3 dias
+   * e contato parado há mais de 180 dias. Ordem: quem não comprou (mais recentes primeiro) e depois quem comprou.
+   */
+  function candidatosOferta(agora = new Date(), { publico = "todos", limite = 100, campanhaId = "" } = {}) {
+    const naoCompraram = [], compradores = [];
+    for (const c of S.contatos) {
+      if (c.teste || !(c.zap || c.telefone)) continue;
+      if (["fornecedor", "pessoal", "assistencia", "outro"].includes(c.categoria)) continue;
+      if (!c.categoria && !c.interesse && !dataDaCompra(c)) continue;
+      if (c.modo === "manual" || (c.pausadoAte && new Date(c.pausadoAte) > agora)) continue;
+      if (S.aprovacoes.some((a) => a.contatoId === c.id && a.status === "pendente")) continue;
+      const ult = new Date(c.atualizadoEm || c.criadoEm || 0);
+      if (agora - ult < 2 * 3600e3) continue; // conversa acontecendo agora: a Bia está atendendo
+      if (agora - ult > 180 * 864e5) continue;
+      if (c.ofertaEm && (c.ofertaEm.id === campanhaId || agora - new Date(c.ofertaEm.em) < 3 * 864e5)) continue;
+      (dataDaCompra(c) || ["fechado", "posvenda"].includes(c.estagio) ? compradores : naoCompraram).push(c);
+    }
+    const recente = (a, b) => String(b.atualizadoEm || "").localeCompare(String(a.atualizadoEm || ""));
+    naoCompraram.sort(recente); compradores.sort(recente);
+    const lista = publico === "compradores" ? compradores : publico === "naocompraram" ? naoCompraram : [...naoCompraram, ...compradores];
+    return lista.slice(0, Math.max(1, Math.min(200, Number(limite) || 100)));
+  }
   /** Deixa a ordem para a IA e marca o cliente (uma reativação por proposta, um pós-venda). Devolve como desfazer. */
   function prepararCampanha(item) {
     const c = contato(item.id);
     const conv = conversa(item.id);
-    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad, reativacaoAgendada: c.reativacaoAgendada, fuAutoAte: c.fuAutoAte };
+    const antes = { reativadoProposta: c.reativadoProposta, reativadoEm: c.reativadoEm, posVendaEm: c.posVendaEm, repescadoEm: c.repescadoEm, diaSeguinteRef: c.diaSeguinteRef, cad: c.cad, reativacaoAgendada: c.reativacaoAgendada, fuAutoAte: c.fuAutoAte, ofertaEm: c.ofertaEm, ofertaIaAte: c.ofertaIaAte };
     c.fuAutoAte = new Date(Date.now() + 3 * 864e5).toISOString(); // a resposta do cliente a esta retomada a IA atende sozinha
     const acao = acaoDoDia();
     const oferta = String(item.oferta || "").trim();
     const tomEtapa = item.etapa === 1 ? "Tom leve, como quem lembrou dele: retome do ponto exato onde parou."
       : item.etapa < item.total ? "Traga um motivo real e novo para ele responder (a ação do dia, a condição no Pix, os brindes, o aparelho que ainda está disponível), sem pressionar."
       : "É a última tentativa: curta e gentil, deixando a porta aberta, sem cobrar e sem pressão.";
-    const nota = item.tipo === "agendada"
+    const nota = item.tipo === "oferta"
+      ? `OFERTA DO DONO (ele pediu para mandar esta oferta aos clientes): "${oferta}". RELEIA a conversa e escreva UMA mensagem curta, no máximo 3 a 4 linhas de WhatsApp, do jeito da loja, apresentando essa oferta para ESTE cliente: chame pelo nome se souber, ligue com o que ele procurava ou já comprou quando fizer sentido, e termine com UMA pergunta simples (ex.: "Quer que eu separe pra ti?"). Use exatamente a oferta do dono: não invente outro preço, desconto, brinde, estoque ou prazo, e não acrescente nada que não esteja nela ou nos dados da loja. Se a última mensagem do cliente ficou sem resposta nossa, comece pedindo desculpa pela demora numa frase curta e responda o que ele perguntou. Se ele já comprou, trate como cliente da casa. Não diga que é mensagem em massa, lista, campanha ou disparo, não use "Chegou a sua vez" e não pergunte se ele "conseguiu pensar".`
+      : item.tipo === "agendada"
       ? `REATIVAÇÃO AGENDADA (o dono pediu para retomar com este cliente agora): RELEIA a conversa, principalmente o último dia em que vocês conversaram, e entenda em que ponto a negociação parou. Mande UMA mensagem curta perguntando sobre a negociação, retomando exatamente desse ponto e citando o aparelho${item.instrucao ? `. O dono pediu: "${item.instrucao}" (siga isso)` : ""}. Não diga que foi agendado nem que alguém pediu. ${REGRAS_RETOMADA(item.id)}`
       : item.tipo === "followup"
       ? `FOLLOW-UP ${item.etapa}/${item.total} (o cliente não responde há ${item.dias} dia(s)): antes de escrever, RELEIA a conversa, principalmente tudo o que foi falado no último dia em que vocês conversaram, e entenda em que ponto a negociação parou (ex.: ia escolher a cor, achou caro, ia ver o pagamento, pediu foto, ia falar com alguém, sumiu depois do preço ou da avaliação do usado). Escreva UMA mensagem curta que continue exatamente desse ponto, citando o aparelho e o que faltava. ${tomEtapa} ${acao ? `Ação do dia (pode usar): ${acao.texto} (vale até ${acao.ate}); só com ela vale "se não, passo essa condição pro próximo cliente".` : "Não invente desconto, prazo, sobra nem outros clientes."} Não diga que é follow-up nem mensagem automática. Atualize o cartão (atualizar_cliente) com um resumo de onde a negociação parou. ${REGRAS_RETOMADA(item.id)}`
@@ -1616,14 +1643,15 @@ Escreva tudo em português do Brasil.`;
       : item.tipo === "posvenda"
       ? `PÓS-VENDA (agente de follow-up): o cliente comprou há ${item.dias} dias${c.interesse ? ` (${c.interesse})` : ""}. Mande UMA mensagem curta e calorosa perguntando como está o uso do aparelho e se ele precisa de algo (película, capinha, carregador, ajuda para configurar). Interesse de verdade na pessoa, nada de venda forçada. Se ele precisar de algo, ajude.`
       : `REATIVAÇÃO (agente de follow-up): o cliente recebeu a proposta há ${item.dias} dias e não respondeu. Escreva UMA mensagem curta e leve retomando a conversa, com um motivo para ele responder (a condição no Pix ainda vale, posso separar o teu, uma dúvida que ficou aberta), sem pressão e sem repetir a proposta inteira. Orientação do dono para follow-ups: ${S.config.followup.instrucoes || "-"}`;
-    if (item.tipo === "posvenda") c.posVendaEm = agoraISO();
+    if (item.tipo === "oferta") { c.ofertaEm = { id: item.campanhaId, em: agoraISO() }; c.ofertaIaAte = item.iaResponde ? new Date(Date.now() + 3 * 864e5).toISOString() : c.ofertaIaAte; }
+    else if (item.tipo === "posvenda") c.posVendaEm = agoraISO();
     else if (item.tipo === "repescagem") c.repescadoEm = agoraISO();
     else if (item.tipo === "diaseguinte") c.diaSeguinteRef = item.ref;
     else if (item.tipo === "followup") c.cad = { ref: item.ref, n: item.etapa, em: agoraISO() };
     else if (item.tipo === "agendada") { c.reativacaoAgendada = null; c.iaLiberada = true; }
     else { c.reativadoProposta = item.ref; c.reativadoEm = agoraISO(); }
     conv.notas.push(nota);
-    evento(c.id, item.tipo === "agendada" ? `📅 Reativação agendada: a IA retomou a negociação` : item.tipo === "followup" ? `⏰ Follow-up ${item.etapa}/${item.total}: ${item.dias} dia(s) sem responder` : item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
+    evento(c.id, item.tipo === "oferta" ? `📣 Oferta do dono: ${cortar(oferta, 80)}` : item.tipo === "agendada" ? `📅 Reativação agendada: a IA retomou a negociação` : item.tipo === "followup" ? `⏰ Follow-up ${item.etapa}/${item.total}: ${item.dias} dia(s) sem responder` : item.tipo === "diaseguinte" ? `☀️ Follow-up do dia seguinte${acao ? ` · ação: ${acao.texto}` : ""}` : item.tipo === "repescagem" ? `🔥 Repescagem: ${item.situacao === "sem_resposta" ? "ficou sem resposta nossa" : `${item.dias} dias sem responder`}${oferta ? ` · oferta: ${oferta}` : ""}` : item.tipo === "posvenda" ? `💬 Pós-venda: ${item.dias} dias depois da compra` : `⏰ Reativação: ${item.dias} dias sem resposta depois da proposta`);
     salvar("contatos", `conv:${item.id}`);
     return {
       desfazer() {
@@ -2153,6 +2181,8 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
   }
   function modoEfetivo(c, agora = new Date()) {
     if (c?.pausadoAte && new Date(c.pausadoAte) > agora) return "manual"; // o dono assumiu há pouco
+    // Recebeu a oferta disparada pelo dono com "a IA responde quem responder": a IA atende a resposta (3 dias).
+    if (c?.ofertaIaAte && new Date(c.ofertaIaAte) > agora && c.modo !== "manual" && !["fornecedor", "pessoal"].includes(c.categoria)) return "auto";
     if (c && !iaPodeAtender(c)) return "manual"; // cliente fora da regra: só o dono (ou ele libera)
     const proprio = c?.modo && c.modo !== "geral" && MODOS[c.modo] ? c.modo : null;
     // Cliente que recebeu follow-up (a Duda): a IA atende sozinha as respostas dele por 3 dias, só nessa conversa.
@@ -2766,6 +2796,6 @@ ${linhas.join("\n")}`;
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, estrategiaComercial, separarVendasFechadas, pautaMarketing, pesquisaMarketing, pulsoDosClientes, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, candidatosOferta, estrategiaComercial, separarVendasFechadas, pautaMarketing, pesquisaMarketing, pulsoDosClientes, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

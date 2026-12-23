@@ -1852,8 +1852,9 @@ TELAS.followup = () => {
   return `${cab("Follow-up", `A IA relê a conversa, entende em que ponto a negociação parou e retoma do ponto certo: ${etapas.map(NOME_ETAPA).join(", ")} sem o cliente responder.`,
     `<span class="pill"><span class="ponto ${f.agente !== false ? "ok" : "alerta"}"></span>${f.agente !== false ? `Automático ligado · envia sozinho às ${esc(f.horarios || "10:00, 14:00, 18:00")}` : "Automático desligado"}</span>
      ${f.parado ? `<button class="btn ok" data-a="fu-parar" data-v="0">${ICONES.play}Retomar follow-ups</button>` : `<button class="btn perigo" data-a="fu-parar" data-v="1">${ICONES.pausa}Parar follow-ups</button>`}
-     <button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button><button class="btn prim" data-a="fu-rodada-ontem" title="A IA relê as conversas de ontem que não fecharam e manda o follow-up agora">${ICONES.atualizar}Rodada de ontem</button>`)}
+     <button class="btn prim" data-a="disparo-abrir" title="Mande uma oferta (de Natal ou a que você quiser) para até 200 clientes, personalizada pela IA">📣 Disparar oferta</button><button class="btn" data-a="repescar">${ICONES.relogio}Reativar quentes</button><button class="btn" data-a="fu-regras">${ICONES.config}Regras</button><button class="btn prim" data-a="fu-rodada-ontem" title="A IA relê as conversas de ontem que não fecharam e manda o follow-up agora">${ICONES.atualizar}Rodada de ontem</button>`)}
   ${f.parado ? `<div class="aviso" style="margin-bottom:14px;border-color:var(--erro);background:rgba(255,107,107,.08)"><b>Follow-ups PARADOS.</b> Nenhum follow-up, reativação agendada ou pós-venda sai até você tocar em <b>Retomar follow-ups</b>. O atendimento normal (responder clientes) continua.</div>` : ""}
+  ${cartaoDisparo()}
   <div class="grade kpis">
     ${kpi("relogio", "Para enviar agora", devidos.length, "saem na próxima rodada", { destaque: devidos.length })}
     ${kpi("agenda", "Próximos 7 dias", agendados.length, "já programados")}
@@ -2610,6 +2611,93 @@ function foraDoHorarioFU() {
   const abre = naJanela(new Date());
   return abre - Date.now() > 60e3 ? abre : null;
 }
+// ---------------------------------------------------------------- disparo de oferta (Follow-up)
+const DISPARO = { info: null, em: 0, buscando: false };
+const PUBLICOS_OFERTA = { todos: "Quem quis comprar + quem já comprou", naocompraram: "Só quem quis comprar e não fechou", compradores: "Só quem já comprou" };
+async function apiDisparo(metodo, corpo, query = "") {
+  const r = await fetch(`/api/modo?alvo=disparo${query}`, { method: metodo, headers: { "content-type": "application/json", "x-crm-sessao": await tokenSessao() }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erro || `erro ${r.status}`);
+  return d;
+}
+async function buscarDisparo(forcar = false) {
+  if (DISPARO.buscando || (!forcar && Date.now() - DISPARO.em < (DISPARO.info?.status === "rodando" ? 15e3 : 60e3))) return;
+  DISPARO.buscando = true;
+  try {
+    const { disparo } = await apiDisparo("GET");
+    const mudou = JSON.stringify(disparo) !== JSON.stringify(DISPARO.info);
+    DISPARO.info = disparo; DISPARO.em = Date.now();
+    if (mudou && rota.vista === "followup" && !$("#modal").open) render();
+  } catch { DISPARO.em = Date.now(); } finally { DISPARO.buscando = false; }
+}
+function cartaoDisparo() {
+  setTimeout(() => buscarDisparo(), 0);
+  const d = DISPARO.info;
+  if (!d || (["concluido", "cancelado"].includes(d.status) && Date.now() - new Date(d.concluidoEm || d.criadoEm) > 3 * 864e5)) return "";
+  const feito = d.enviados + d.falhas + d.pulados;
+  const pct = d.total ? Math.round((feito / d.total) * 100) : 0;
+  const st = { rodando: ["az", "Disparando"], pausado: ["am", "Pausado"], concluido: ["vd", "Concluído"], cancelado: ["vm", "Cancelado"] }[d.status] || ["", d.status];
+  return `<div class="cartao" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>📣 Disparo de oferta</b><span class="etq ${st[0]}">${st[1]}</span><span class="suave peq">${esc(PUBLICOS_OFERTA[d.publico] || "")} · ${quandoRelativo(d.criadoEm)}</span><span class="espaco"></span>
+      ${d.status === "rodando" ? `<button class="btn pq" data-a="disparo-ctl" data-v="pausar">${ICONES.pausa}Pausar</button>` : ""}
+      ${d.status === "pausado" ? `<button class="btn pq ok" data-a="disparo-ctl" data-v="retomar">${ICONES.play}Retomar</button>` : ""}
+      ${["rodando", "pausado"].includes(d.status) ? `<button class="btn pq perigo" data-a="disparo-ctl" data-v="cancelar">Cancelar</button>` : ""}</div>
+    <p style="margin:8px 0" class="peq">"${esc(d.oferta)}"</p>
+    <div style="height:8px;border-radius:99px;background:var(--borda);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--ok, #1fe27a)"></div></div>
+    <p class="suave peq" style="margin:6px 0 0"><b>${d.enviados}</b> enviada(s) de ${d.total}${d.falhas ? ` · ${d.falhas} falha(s)` : ""}${d.pulados ? ` · ${d.pulados} pulado(s)` : ""}${d.faltam && d.status === "rodando" ? ` · faltam ${d.faltam} (uns ${Math.ceil(d.faltam * 0.6)} min)` : ""}${d.aviso ? ` · <b>${esc(d.aviso)}</b>` : ""}</p>
+    ${d.ultimos?.length ? `<div class="lista" style="margin-top:8px">${d.ultimos.slice(0, 4).map((u) => `<div class="ativ" data-a="abrir-conv" data-id="${u.id}" style="cursor:pointer"><span class="quando">${hora(u.em)}</span><span class="txt"><b>${esc(u.nome)}</b><br><span class="suave">${esc(u.texto)}</span></span></div>`).join("")}</div>` : ""}
+  </div>`;
+}
+ACOES["disparo-abrir"] = () => {
+  const d = DISPARO.info;
+  if (d && ["rodando", "pausado"].includes(d.status)) return toast("Já tem um disparo em andamento: pause, cancele ou espere terminar.", "erro");
+  abrirModal("📣 Disparar oferta para os clientes", `<p class="suave peq" style="margin-top:0">Escreva a oferta (de Natal ou a que você quiser). A IA relê a conversa de cada cliente e manda a oferta do jeito dele, em até 3 a 4 linhas, chamando pelo nome e ligando com o que ele procurava. Ela usa só o que estiver na oferta: não inventa preço, brinde nem prazo.</p>
+    <label for="disp-oferta">A oferta</label>
+    <textarea id="disp-oferta" data-manter rows="4" placeholder="Ex.: Natal RB Tech: iPhone 13 128GB por R$ 2.599 no Pix, com película e capinha de brinde. Vale até 24/12, entrega no mesmo dia em Floripa."></textarea>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <div style="flex:2;min-width:200px"><label for="disp-publico">Para quem</label><select id="disp-publico" data-manter>${Object.entries(PUBLICOS_OFERTA).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
+      <div style="flex:1;min-width:110px"><label for="disp-limite">Quantos</label><input id="disp-limite" data-manter type="number" min="1" max="200" value="100"></div>
+    </div>
+    <label class="peq" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="disp-ia" checked> A IA responde sozinha quem responder à oferta (3 dias)</label>
+    <p class="aviso peq" style="margin:10px 0 0">Para o WhatsApp não bloquear o número, sai <b>uma mensagem a cada 25 a 45 segundos</b> (100 clientes ≈ 1 hora), só das ${S.config.followup.horaInicio}h às ${S.config.followup.horaFim}h. Ficam de fora: fornecedor, pessoal, assistência, conversas em "Só eu respondo", quem está conversando agora e quem recebeu oferta nos últimos 3 dias.</p>
+    <div id="disp-previa" class="suave peq" style="margin-top:10px"></div>`,
+  [{ texto: "Cancelar", acao: fecharModal }, { texto: "Ver quem recebe", acao: () => previaDisparo() }, { texto: "Disparar", classe: "prim", acao: () => confirmarDisparo() }]);
+};
+async function previaDisparo() {
+  const alvo = $("#disp-previa");
+  alvo.textContent = "Contando…";
+  try {
+    const p = await apiDisparo("GET", null, `&previa=1&publico=${encodeURIComponent($("#disp-publico").value)}&limite=${Number($("#disp-limite").value) || 100}`);
+    alvo.innerHTML = p.total ? `<b>${p.total} cliente(s)</b> vão receber: ${p.nomes.slice(0, 40).map((n) => `${esc(n.nome)}${n.comprou ? " (comprou)" : ""}`).join(", ")}${p.total > 40 ? `… e mais ${p.total - 40}` : ""}.` : "Nenhum cliente nesse público agora.";
+    return p.total;
+  } catch (e) { alvo.textContent = e.message; return 0; }
+}
+async function confirmarDisparo() {
+  const oferta = $("#disp-oferta").value.trim();
+  if (oferta.length < 10) return toast("Escreva a oferta: o que é, o preço e até quando vale.", "erro");
+  const total = await previaDisparo();
+  if (!total) return;
+  if (!confirm(`Mandar esta oferta para ${total} cliente(s)?\n\n"${oferta}"`)) return;
+  try {
+    const { disparo } = await apiDisparo("POST", { acao: "iniciar", oferta, publico: $("#disp-publico").value, limite: Number($("#disp-limite").value) || 100, iaResponde: $("#disp-ia").checked });
+    DISPARO.info = disparo; DISPARO.em = Date.now();
+    fecharModal();
+    registrar(`Disparo de oferta para ${disparo.total} cliente(s) começou.`);
+    toast(`Disparo começou: ${disparo.total} cliente(s), uma mensagem a cada 25 a 45 s.`, "ok");
+    render();
+  } catch (e) { toast(e.message, "erro"); }
+}
+ACOES["disparo-ctl"] = async (el) => {
+  const acao = el.dataset.v;
+  if (acao === "cancelar" && !confirm("Cancelar o disparo? Quem ainda não recebeu não vai receber.")) return;
+  el.disabled = true;
+  try {
+    const { disparo } = await apiDisparo("POST", { acao });
+    DISPARO.info = disparo; DISPARO.em = Date.now();
+    toast({ pausar: "Disparo pausado.", retomar: "Disparo retomado.", cancelar: "Disparo cancelado." }[acao], "ok");
+  } catch (e) { toast(e.message, "erro"); }
+  render();
+};
 ACOES["fu-parar"] = (el) => {
   const parar = el.dataset.v === "1";
   S.config.followup = { ...S.config.followup, parado: parar };
