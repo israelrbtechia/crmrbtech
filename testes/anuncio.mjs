@@ -1,58 +1,6 @@
 // Teste do servidor (sem rede): lead de anúncio chega pelo webhook e a IA responde sozinha.
 // Banco (Supabase), Z-API e IA são simulados. Rode com: node testes/anuncio.mjs
-process.env.SUPABASE_URL = "https://teste.supabase.co";
-process.env.SUPABASE_PUBLISHABLE_KEY = "sb_publishable_teste";
-process.env.SUPABASE_EMAIL = "crm@teste";
-process.env.SUPABASE_SENHA = "x";
-process.env.ANTHROPIC_API_KEY = "sk-teste";
-process.env.ZAPI_INSTANCIA = "INST";
-process.env.ZAPI_TOKEN = "TOK";
-
-const linhas = new Map(); // chave -> valor
-const enviados = []; const pedidosIA = []; let respostaOrigem = false;
-const falhas = []; const ok = (c, m) => { if (!c) { falhas.push(m); console.log("  ✘", m); } else console.log("  ✔", m); };
-const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
-const msgIA = (texto, model) => json({ id: "msg", type: "message", role: "assistant", model, stop_reason: "end_turn", stop_details: null, usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "text", text: texto }] });
-
-globalThis.fetch = async (url, opts = {}) => {
-  const u = new URL(String(url));
-  const m = (opts.method || "GET").toUpperCase();
-  if (u.hostname === "teste.supabase.co") {
-    if (u.pathname === "/auth/v1/token") return json({ access_token: `h.${Buffer.from(JSON.stringify({ sub: "u1" })).toString("base64url")}.s`, expires_in: 3600, user: { id: "u1" } });
-    if (u.pathname === "/rest/v1/crm_dados") {
-      const q = u.searchParams;
-      if (m === "GET") {
-        const chaves = (q.get("chave") || "").replace(/^in\.\(|\)$/g, "").split(",").map((x) => x.replace(/^"|"$/g, ""));
-        return json(chaves.filter((k) => linhas.has(k)).map((k) => ({ chave: k, valor: linhas.get(k) })));
-      }
-      if (m === "POST") {
-        const ignorar = /ignore-duplicates/.test(opts.headers?.Prefer || "");
-        const novos = [];
-        for (const l of JSON.parse(opts.body)) { if (ignorar && linhas.has(l.chave)) continue; linhas.set(l.chave, l.valor); novos.push(l); }
-        return json(/return=representation/.test(opts.headers?.Prefer || "") ? novos : [], 201);
-      }
-      if (m === "DELETE") {
-        const c = q.get("chave") || "";
-        if (c.startsWith("eq.")) linhas.delete(decodeURIComponent(c.slice(3)));
-        return new Response(null, { status: 204 });
-      }
-    }
-  }
-  if (u.hostname === "api.z-api.io") {
-    const corpo = opts.body ? JSON.parse(opts.body) : {};
-    if (/send-text$/.test(u.pathname)) { enviados.push(corpo); return json({ messageId: "Z" + enviados.length, zaapId: "z" }); }
-    return json({});
-  }
-  if (u.hostname === "api.anthropic.com") {
-    const corpo = JSON.parse(opts.body);
-    pedidosIA.push(corpo);
-    const sys = JSON.stringify(corpo.system);
-    if (/chegou por tráfego pago/.test(sys)) return msgIA(JSON.stringify({ anuncio: respostaOrigem, motivo: respostaOrigem ? "pergunta de botão de anúncio" : "conhecido do dono" }), corpo.model);
-    if (corpo.output_config?.format?.schema?.properties?.itens) return msgIA(JSON.stringify({ itens: [] }), corpo.model);
-    return msgIA("Chegou a sua vez! Tá buscando algum modelo específico hoje? 😉", corpo.model);
-  }
-  throw new Error("fetch inesperado " + u);
-};
+import { linhas, enviados, simulado, falhas, ok } from "./simulado.mjs";
 
 const { dadosAnuncio, lerAviso } = await import("../lib/zapi.js");
 const { CONFIG_PADRAO, fraseDeAnuncio } = await import("../nucleo/negocio.js");
@@ -105,10 +53,10 @@ await receberAviso(aviso("5548999135555", "Qual valor do 16 pro.max", { external
 ok(contato("5548999135555")?.anuncio?.titulo === "Encontre seu iPhone na RB Tech" && enviouPara("5548999135555", n), "pegou o anúncio pelos dados e a IA respondeu");
 
 console.log("\n6) Novo SEM sinal de anúncio: a IA lê a conversa e decide");
-respostaOrigem = true; n = enviados.length;
+simulado.respostaOrigem = true; n = enviados.length;
 await receberAviso(aviso("5548999136666", "Boa tarde, esse 13 ainda tem?"), { esperaMs: 0 });
 ok(contato("5548999136666")?.origemLead === "anuncio" && enviouPara("5548999136666", n), "a IA percebeu que veio de anúncio e respondeu");
-respostaOrigem = false; n = enviados.length;
+simulado.respostaOrigem = false; n = enviados.length;
 await receberAviso(aviso("5548999137777", "Oi Israel, é o Pedro, amigo do teu irmão"), { esperaMs: 0 });
 ok(contato("5548999137777")?.origemLead !== "anuncio" && !enviouPara("5548999137777", n) && enviados.slice(n).some((e) => e.phone === "5548900000000" && /Cliente novo/.test(e.message)), "conhecido do dono: a IA não responde e avisa o dono");
 

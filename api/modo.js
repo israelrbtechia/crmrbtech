@@ -62,7 +62,7 @@ export async function POST(request) {
     const sessao = request.headers.get("x-crm-sessao") || "";
     try {
       if (corpo.acao === "iniciar") { const d = await iniciarDisparo(corpo); continuarDisparo(request, sessao); return Response.json({ disparo: d }); }
-      if (["pausar", "retomar", "cancelar"].includes(corpo.acao)) { const d = await controlarDisparo(corpo.acao); if (corpo.acao === "retomar") continuarDisparo(request, sessao); return Response.json({ disparo: d }); }
+      if (["pausar", "retomar", "cancelar", "refazer"].includes(corpo.acao)) { const d = await controlarDisparo(corpo.acao); if (["retomar", "refazer"].includes(corpo.acao)) continuarDisparo(request, sessao); return Response.json({ disparo: d }); }
       if (corpo.acao === "continuar") { continuarDisparo(request, sessao); return Response.json({ ok: true }); }
     } catch (e) { return Response.json({ erro: e.message }, { status: 400 }); }
     return Response.json({ erro: "Ação inválida." }, { status: 400 });

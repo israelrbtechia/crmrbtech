@@ -1647,6 +1647,43 @@ Escreva tudo em português do Brasil.`;
     const lista = publico === "compradores" ? compradores : publico === "naocompraram" ? naoCompraram : [...naoCompraram, ...compradores];
     return lista.slice(0, Math.max(1, Math.min(200, Number(limite) || 100)));
   }
+  /** "Oi, Paula! Tudo bem?": abertura de reserva quando a IA não escreve a dela. */
+  function aberturaPadrao(c) {
+    const nome = String(c?.nome || "").trim().split(/\s+/)[0];
+    return /^\p{L}{2,}$/u.test(nome) ? `Oi, ${nome}! Tudo bem? 😊` : "Oi! Tudo bem? 😊";
+  }
+  /**
+   * Disparo de oferta: a IA escreve SÓ a abertura (uma frase pessoal, sem preço); a oferta do dono vai
+   * logo abaixo, exatamente como ele escreveu. Devolve "" se a IA não der uma abertura boa.
+   */
+  async function aberturaOferta(contatoId, oferta) {
+    const c = contato(contatoId);
+    if (!c) return "";
+    const msgs = mensagensReais(contatoId).slice(-12).map((m) => `${m.de === "cliente" ? "CLIENTE" : "LOJA"}: ${cortar(m.texto || "", 200)}`).join("\n");
+    const ult = mensagensReais(contatoId).at(-1);
+    const r = await chamar({
+      model: S.config.marketing?.modeloAbertura || S.config.ia.modelo,
+      system: `Você escreve, para a ${S.config.marca.nome} (loja de iPhones em Florianópolis), SÓ a primeira frase de uma mensagem de WhatsApp para este cliente. Logo abaixo dela vai uma oferta pronta do dono, que você não escreve nem repete.
+Regras da frase: uma frase só, até 100 caracteres, do jeito do dono (manezinho de Floripa, de boa, "tu"); chame pelo nome se souber; se fizer sentido, lembre do que ele procurava (ex.: "lembrei de ti, que tava de olho no 13"). Sem preço, sem número, sem prometer nada, sem dizer que é mensagem em massa ou promoção para todos.${ult?.de === "cliente" ? " A última mensagem do cliente ficou sem resposta: comece pedindo desculpa pela demora, curto." : ""}`,
+      messages: [{ role: "user", content: `Cliente: ${/\p{L}{2}/u.test(c.nome || "") ? nomeCli(c) : "(sem nome: não chame pelo nome)"}${c.interesse ? ` · procurava: ${c.interesse}` : ""}\nConversa:\n${msgs || "(sem conversa)"}\n\nOferta que vai logo abaixo (não repita): ${cortar(oferta, 600)}` }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: { type: "object", additionalProperties: false, required: ["abertura"], properties: { abertura: { type: "string" } } } } },
+    });
+    if (r.stop_reason !== "end_turn") return "";
+    let a = "";
+    try { a = String(JSON.parse(r.content.filter((b) => b.type === "text").map((b) => b.text).join("")).abertura || ""); } catch { return ""; }
+    a = a.replace(/\s+/g, " ").trim();
+    if (!a || a.length > 140 || /R\$|\d{2,}/.test(a) || RE_INTERNO.test(a) || semResposta(a) || PROIBIDAS.some(([re]) => re.test(a))) return "";
+    return a;
+  }
+  /** Marca quem recebeu a oferta (não recebe outra por 3 dias; a IA pode atender a resposta) e deixa a IA a par. */
+  function marcarOferta(c, d) {
+    c.ofertaEm = { id: d.id, em: agoraISO() };
+    if (d.iaResponde) c.ofertaIaAte = new Date(Date.now() + 3 * 864e5).toISOString();
+    c.fuAutoAte = new Date(Date.now() + 3 * 864e5).toISOString();
+    conversa(c.id).notas.push(`OFERTA DO DONO já enviada a este cliente (está na conversa): se ele responder, siga a partir dela usando só o que está na oferta; não invente outro preço, brinde ou prazo.`);
+    evento(c.id, `📣 Oferta do dono enviada: ${cortar(d.oferta.replace(/\s+/g, " "), 80)}`);
+    salvar("contatos", `conv:${c.id}`);
+  }
   /** Deixa a ordem para a IA e marca o cliente (uma reativação por proposta, um pós-venda). Devolve como desfazer. */
   function prepararCampanha(item) {
     const c = contato(item.id);
@@ -2829,6 +2866,6 @@ ${linhas.join("\n")}`;
     secaoSite, linhaCatalogo, promptSistema, beneficiosStatus, notaDeSistema, ferramentas,
     ocupadosLocais, executarFerramenta, mudarEstagio, mensagemAoDono,
     cadencia, naJanela, tempoPassado, estadoFollowup, prepararFollowup, marcarPerdido,
-    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, candidatosOferta, estrategiaComercial, separarVendasFechadas, pautaMarketing, pesquisaMarketing, pulsoDosClientes, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
+    noturno, modoEfetivo, modoSemRegra, campanhasDevidas, prepararCampanha, candidatosOferta, aberturaOferta, aberturaPadrao, marcarOferta, estrategiaComercial, separarVendasFechadas, pautaMarketing, pesquisaMarketing, pulsoDosClientes, agendarReativacao, responderReativacao, reativacoesDevidas, estadoCadencia, etapasFollowup, acaoDoDia, origemPorIA, relerConversas, taxasCartao, parcelasSite, candidatosRepescagem, avaliarRepescagem, dataDaCompra, iaPodeAtender, precisaEtiqueta, etiquetarContatos, definirCategoria, inspecionar, aplicarMelhoria, ignorarMelhoria, resumoInspecao, conversasParaInspecionar, detectarAnuncio, precisaSaudacao, anotarSaudacao, textoSaudacao, executarAgente, guardarRascunho, aplicarAprovacao, responderDecisao, descartarPedido, donoResponde, assistenteDono,
   };
 }

@@ -2643,18 +2643,19 @@ function cartaoDisparo() {
       ${d.status === "rodando" ? `<button class="btn pq" data-a="disparo-ctl" data-v="pausar">${ICONES.pausa}Pausar</button>` : ""}
       ${d.status === "pausado" ? `<button class="btn pq ok" data-a="disparo-ctl" data-v="retomar">${ICONES.play}Retomar</button>` : ""}
       ${["rodando", "pausado"].includes(d.status) ? `<button class="btn pq perigo" data-a="disparo-ctl" data-v="cancelar">Cancelar</button>` : ""}</div>
-    <p style="margin:8px 0" class="peq">"${esc(d.oferta)}"</p>
+    <p style="margin:8px 0;white-space:pre-line" class="peq">${esc(d.oferta)}</p>
     <div style="height:8px;border-radius:99px;background:var(--borda);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--ok, #1fe27a)"></div></div>
     <p class="suave peq" style="margin:6px 0 0"><b>${d.enviados}</b> enviada(s) de ${d.total}${d.falhas ? ` · ${d.falhas} falha(s)` : ""}${d.pulados ? ` · ${d.pulados} pulado(s)` : ""}${d.faltam && d.status === "rodando" ? ` · faltam ${d.faltam} (uns ${Math.ceil(d.faltam * 0.6)} min)` : ""}${d.aviso ? ` · <b>${esc(d.aviso)}</b>` : ""}</p>
+    ${d.ultimasFalhas?.length ? `<div class="aviso peq" style="margin-top:8px;border-color:var(--erro);background:rgba(255,107,107,.08)"><b>Por que falhou:</b>${d.ultimasFalhas.map((f) => `<div>· <a href="#conversas/${f.id}">${esc(f.nome || "cliente")}</a>: ${esc(f.erro || "sem motivo")}</div>`).join("")}${d.falhas ? `<div style="margin-top:6px"><button class="btn pq" data-a="disparo-ctl" data-v="refazer">${ICONES.atualizar}Tentar de novo as ${d.falhas} que falharam</button></div>` : ""}</div>` : ""}
     ${d.ultimos?.length ? `<div class="lista" style="margin-top:8px">${d.ultimos.slice(0, 4).map((u) => `<div class="ativ" data-a="abrir-conv" data-id="${u.id}" style="cursor:pointer"><span class="quando">${hora(u.em)}</span><span class="txt"><b>${esc(u.nome)}</b><br><span class="suave">${esc(u.texto)}</span></span></div>`).join("")}</div>` : ""}
   </div>`;
 }
 ACOES["disparo-abrir"] = () => {
   const d = DISPARO.info;
   if (d && ["rodando", "pausado"].includes(d.status)) return toast("Já tem um disparo em andamento: pause, cancele ou espere terminar.", "erro");
-  abrirModal("📣 Disparar oferta para os clientes", `<p class="suave peq" style="margin-top:0">Escreva a oferta (de Natal ou a que você quiser). A IA relê a conversa de cada cliente e manda a oferta do jeito dele, em até 3 a 4 linhas, chamando pelo nome e ligando com o que ele procurava. Ela usa só o que estiver na oferta: não inventa preço, brinde nem prazo.</p>
+  abrirModal("📣 Disparar oferta para os clientes", `<p class="suave peq" style="margin-top:0">Escreva a oferta (de Natal ou a que você quiser). Ela sai <b>exatamente como você escrever</b>, com negrito, emojis e quebras de linha. A IA só põe em cima uma frase pessoal para cada cliente, com o nome e o que ele procurava (ex.: "Oi, Paula! Lembrei de ti, que tava de olho no 13 🎄"), sem mexer em preço nem prazo.</p>
     <label for="disp-oferta">A oferta</label>
-    <textarea id="disp-oferta" data-manter rows="4" placeholder="Ex.: Natal RB Tech: iPhone 13 128GB por R$ 2.599 no Pix, com película e capinha de brinde. Vale até 24/12, entrega no mesmo dia em Floripa."></textarea>
+    <textarea id="disp-oferta" data-manter rows="8" placeholder="Ex.: Natal RB Tech: iPhone 13 128GB por R$ 2.599 no Pix, com película e capinha de brinde. Vale até 24/12, entrega no mesmo dia em Floripa."></textarea>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
       <div style="flex:2;min-width:200px"><label for="disp-publico">Para quem</label><select id="disp-publico" data-manter>${Object.entries(PUBLICOS_OFERTA).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
       <div style="flex:1;min-width:110px"><label for="disp-limite">Quantos</label><input id="disp-limite" data-manter type="number" min="1" max="200" value="100"></div>
@@ -2695,7 +2696,7 @@ ACOES["disparo-ctl"] = async (el) => {
   try {
     const { disparo } = await apiDisparo("POST", { acao });
     DISPARO.info = disparo; DISPARO.em = Date.now();
-    toast({ pausar: "Disparo pausado.", retomar: "Disparo retomado.", cancelar: "Disparo cancelado." }[acao], "ok");
+    toast({ pausar: "Disparo pausado.", retomar: "Disparo retomado.", cancelar: "Disparo cancelado.", refazer: "Tentando de novo quem falhou." }[acao], "ok");
   } catch (e) { toast(e.message, "erro"); }
   render();
 };
