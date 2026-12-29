@@ -2663,7 +2663,7 @@ ACOES["disparo-abrir"] = () => {
       <div style="flex:1;min-width:110px"><label for="disp-limite">Quantos</label><input id="disp-limite" data-manter type="number" min="1" max="200" value="100"></div>
     </div>
     <label class="peq" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="disp-ia" checked> A IA responde sozinha quem responder à oferta (3 dias)</label>
-    <p class="aviso peq" style="margin:10px 0 0">Para o WhatsApp não bloquear o número, sai <b>uma mensagem a cada 25 a 45 segundos</b> (100 clientes ≈ 1 hora), só das ${S.config.followup.horaInicio}h às ${S.config.followup.horaFim}h. Ficam de fora: fornecedor, pessoal, assistência, conversas em "Só eu respondo", quem está conversando agora e quem recebeu oferta nos últimos 3 dias.</p>
+    <p class="aviso peq" style="margin:10px 0 0">Para o WhatsApp não bloquear o número, sai <b>uma mensagem a cada 25 a 45 segundos</b> (100 clientes ≈ 1 hora), só das ${S.config.followup.horaInicio}h às ${S.config.followup.horaFim}h. O botão <b>Parar follow-ups</b> não mexe no disparo: ele tem o Pausar e o Cancelar dele. Ficam de fora: fornecedor, pessoal, assistência, conversas em "Só eu respondo", quem está conversando agora e quem recebeu oferta nos últimos 3 dias.</p>
     <div id="disp-previa" class="suave peq" style="margin-top:10px"></div>`,
   [{ texto: "Cancelar", acao: fecharModal }, { texto: "Ver quem recebe", acao: () => previaDisparo() }, { texto: "Disparar", classe: "prim", acao: () => confirmarDisparo() }]);
 };

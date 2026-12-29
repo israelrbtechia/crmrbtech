@@ -79,6 +79,18 @@ const st2 = (await statusDisparo()).disparo;
 ok(st2.status === "concluido" && st2.enviados === 5 && para("5548911110005").endsWith(OFERTA), "agora foi e o disparo terminou");
 ok(enviados.some((e) => e.phone === "5548900000000" && /Disparo da oferta concluído: \*5\*/.test(e.message)), "o dono recebe o resumo no WhatsApp");
 
+console.log("\n2b) O disparo não depende do \"Parar follow-ups\"");
+{
+  const c = linhas.get("config"); c.followup = { ...c.followup, parado: true }; linhas.set("config", c);
+  const cs = linhas.get("contatos"); cs.push(cli("r1", "Rita", "5548911130001")); linhas.set("contatos", cs);
+  linhas.set("conv:r1", { mensagens: [{ id: "r1a", de: "cliente", texto: "e o 13?", em: ontem, naIA: true }], api: [], notas: [] });
+  const dp = await iniciarDisparo({ oferta: OFERTA, publico: "naocompraram", limite: 50 });
+  await processarDisparo({ intervalo: [0, 0], tempoMs: 200e3 });
+  const s2 = (await statusDisparo()).disparo;
+  ok(dp.total === 1 && s2.status === "concluido" && para("5548911130001").endsWith(OFERTA) && !/Follow-ups parados/.test(s2.aviso), "com os follow-ups parados, o disparo continua mandando");
+  c.followup = { ...c.followup, parado: false }; linhas.set("config", c);
+}
+
 console.log("\n3) Editar a mensagem com o disparo em andamento");
 {
   const { mesclarChave } = await import("../nucleo/negocio.js");
