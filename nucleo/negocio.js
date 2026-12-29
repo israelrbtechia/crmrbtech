@@ -211,6 +211,12 @@ export function soCumprimento(texto) {
 export const FRASES_ANUNCIO_PADRAO = `# Mensagens prontas dos anúncios (uma por linha). Se a primeira mensagem do cliente for uma destas, ele veio de anúncio.
 Qual iPhone mais barato
 Qual o iPhone mais barato
+Qual é o preço do iPhone mais barato
+Qual o preço do iPhone mais barato
+Quais são os modelos de iPhones disponíveis
+Quais modelos de iPhone vocês têm
+Olá! Posso obter mais informações sobre isso?
+Posso obter mais informações
 Olá! Tenho interesse e queria mais informações
 Tenho interesse e queria mais informações
 Quero mais informações
@@ -228,10 +234,22 @@ export const QUALIFICAR_ANUNCIO_PADRAO = `Quem vem de anúncio chega com uma per
 Ex.: cliente: "Qual iPhone mais barato?" → você: "Tá buscando algum modelo específico hoje?"
 Depois, uma coisa por vez: modelo e armazenamento, novo ou seminovo, se tem usado para dar na troca e para quando precisa. Só então mostre 1 ou 2 opções com preço.`;
 const normalizar = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+/**
+ * Perguntas no formato das "perguntas prontas" dos anúncios da Meta (o cliente toca no botão do anúncio):
+ * "Qual é o preço do iPhone mais barato?", "Quais são os modelos de iPhones disponíveis?" e parecidas.
+ */
+const PERGUNTAS_ANUNCIO = [
+  /^(ola |oi )?(qual|quais) (e |sao )?(o |os |a |as )?(preco|precos|valor|valores) (do |dos |de )?(iphone|iphones|celular|celulares|aparelho)s? mais barato/,
+  /^(ola |oi )?qual (e )?(o )?(iphone|celular|aparelho) mais barato/,
+  /^(ola |oi )?quais (sao )?(os )?modelos (de |do )?(iphone|iphones|celular|celulares)s?( voces tem| tem)?( disponive(l|is))?$/,
+  /^(ola |oi )?(posso obter|gostaria de|quero) (mais )?informac(ao|oes)( sobre isso)?$/,
+];
+export const perguntaDeAnuncio = (texto) => { const t = normalizar(texto); return Boolean(t) && t.length <= 80 && PERGUNTAS_ANUNCIO.some((r) => r.test(t)); };
 /** A mensagem é uma das frases prontas de anúncio? Devolve a frase ou "". */
 export function fraseDeAnuncio(texto, frases = FRASES_ANUNCIO_PADRAO) {
   const t = normalizar(texto);
   if (!t) return "";
+  if (perguntaDeAnuncio(texto)) return String(texto).trim().slice(0, 80);
   for (const f of semComentarios(frases).split("\n").map((x) => x.trim()).filter(Boolean)) {
     const n = normalizar(f);
     if (n.length >= 6 && (t === n || t.startsWith(n) || (t.includes(n) && t.length <= n.length + 40))) return f;
@@ -251,6 +269,15 @@ Florianópolis Norte e Sul da Ilha: R$ 50.`;
 /** Taxas da maquininha da RBTech (dez/2026): a tabela do dono com +1 ponto em cada parcela. */
 const TAXAS_CARTAO_RBTECH = { 1: 3.8, 2: 5.7, 3: 6.07, 4: 6.77, 5: 7.52, 6: 8.34, 7: 9.17, 8: 9.72, 9: 10.69, 10: 10.59, 11: 11.94, 12: 12.7, 13: 14.23, 14: 15.05, 15: 15.89, 16: 17.37, 17: 18.26, 18: 19.14, 19: 20.03, 20: 20.93, 21: 21.82, 22: 22.73, 23: 23.63, 24: 24.54 };
 /** Versão 13: taxas do cartão editáveis no CRM (Configurações > Loja). */
+const FRASES_ANUNCIO_V14 = ["Qual é o preço do iPhone mais barato", "Qual o preço do iPhone mais barato", "Quais são os modelos de iPhones disponíveis", "Quais modelos de iPhone vocês têm", "Olá! Posso obter mais informações sobre isso?", "Posso obter mais informações"];
+/** Versão 14: perguntas prontas dos anúncios da Meta ("Qual é o preço do iPhone mais barato?"...). */
+function migrarV14(cfg) {
+  if (!cfg.anuncio) return;
+  const atual = String(cfg.anuncio.frases || "");
+  const tem = new Set(semComentarios(atual).split("\n").map((x) => normalizar(x)).filter(Boolean));
+  const novas = FRASES_ANUNCIO_V14.filter((x) => !tem.has(normalizar(x)));
+  if (novas.length) cfg.anuncio.frases = `${atual.trimEnd()}\n${novas.join("\n")}`.trim();
+}
 function migrarV13(cfg) {
   if (!cfg.cartao) cfg.cartao = { taxas: {}, maxParcelas: 0 };
   if (!Object.keys(cfg.cartao.taxas || {}).length && /rb\s*tech/i.test(cfg.marca?.nome || "")) cfg.cartao = { taxas: { ...TAXAS_CARTAO_RBTECH }, maxParcelas: 24 };
@@ -285,15 +312,16 @@ function migrarV8(cfg) {
 }
 export function migrarConfig(cfg) {
   const v = Number(cfg?.ia?.regrasVersao) || 1;
-  if (v >= 13) return false;
+  if (v >= 14) return false;
   if (v < 7) migrarAte7(cfg);
   if (v < 8) migrarV8(cfg);
   if (v < 9) migrarV9(cfg);
   if (v < 10) migrarV10(cfg);
   if (v < 11) migrarV11(cfg);
   if (v < 12) migrarV12(cfg);
-  migrarV13(cfg);
-  cfg.ia.regrasVersao = 13;
+  if (v < 13) migrarV13(cfg);
+  migrarV14(cfg);
+  cfg.ia.regrasVersao = 14;
   return true;
 }
 function migrarAte7(cfg) {
@@ -337,7 +365,7 @@ export const CONFIG_PADRAO = {
   // Inspetor de vendas: lê as últimas conversas e sugere melhorias para a IA.
   inspetor: { auto: false, conversas: 3, modelo: "claude-opus-5-5", ultimaEm: null },
   // Lead de anúncio: chega com mensagem pronta; a IA qualifica em vez de responder ao pé da letra.
-  anuncio: { ativo: true, semMenu: true, detectarIA: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
+  anuncio: { ativo: true, auto: true, semMenu: true, detectarIA: true, frases: FRASES_ANUNCIO_PADRAO, instrucoes: QUALIFICAR_ANUNCIO_PADRAO },
   // Releitura: a cada X horas a IA relê as últimas conversas e realoca os contatos no CRM.
   releitura: { ativo: true, horas: 2, conversas: 20, ultimaEm: null, resumo: "" },
   // Ação do dia: oferta real que o dono define (painel ou WhatsApp). É a única urgência que a IA pode usar.
@@ -1958,7 +1986,7 @@ Responda em tópicos curtos (no máximo 25 linhas), cada um com a data quando so
   }
 
   // ---------------------------------------------------------------- releitura: a IA realoca os contatos
-  const PISTAS_ANUNCIO = `Sinais de que veio de tráfego pago (anúncio no Instagram, Facebook, Marketplace, TikTok ou Google), mesmo sem mensagem pronta: fala em "anúncio", "post", "story", "vídeo", "vi no insta/face"; pergunta direto por um aparelho e preço como quem viu uma oferta ("esse 13 ainda tem?", "quanto tá o 14?", "valor?", "ainda disponível?", "tem esse?"); cita uma promoção ou um preço que a loja anunciou; manda print ou link de anúncio; número novo que já chega querendo comprar um aparelho específico, sem dizer que é cliente, conhecido ou indicação.
+  const PISTAS_ANUNCIO = `Sinais de que veio de tráfego pago (anúncio no Instagram, Facebook, Marketplace, TikTok ou Google), mesmo sem mensagem pronta: fala em "anúncio", "post", "story", "vídeo", "vi no insta/face"; pergunta direto por um aparelho e preço como quem viu uma oferta ("esse 13 ainda tem?", "quanto tá o 14?", "valor?", "ainda disponível?", "tem esse?"); cita uma promoção ou um preço que a loja anunciou; manda print ou link de anúncio; chega com uma pergunta genérica de botão de anúncio ("Qual é o preço do iPhone mais barato?", "Quais são os modelos de iPhones disponíveis?", "Posso obter mais informações?"); número novo que já chega querendo comprar um aparelho específico, sem dizer que é cliente, conhecido ou indicação.
 Sinais de que NÃO veio de anúncio: já é cliente ("comprei aí", "sou cliente"), indicação ("fulano me passou teu número"), conhecido do dono, assunto pessoal, fornecedor, ou quem só quer conserto e já conhece a loja.`;
   const SCHEMA_ORIGEM = { type: "object", additionalProperties: false, required: ["anuncio", "motivo"], properties: { anuncio: { type: "boolean" }, motivo: { type: "string" } } };
   function marcarAnuncioIA(c, motivo) {
@@ -2117,7 +2145,9 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     const c = contato(contatoId);
     if (!cfg?.ativo || !c) return false;
     if (c.origemLead === "anuncio") return true;
-    const primeira = !conversa(contatoId).mensagens.some((m) => m.de === "cliente");
+    const reais = conversa(contatoId).mensagens.filter((m) => m.de === "cliente" || m.de === "ia" || m.de === "dono");
+    // Primeira mensagem, ou começo de conversa nova (3+ dias sem falar): quem volta por um anúncio também conta.
+    const primeira = !reais.some((m) => m.de === "cliente") || Date.now() - new Date(reais.at(-1).em) > 3 * 864e5;
     const linkAnuncio = /facebook\.com\/marketplace|fb\.me\/|fb\.com\/marketplace|\bmarketplace\b/i.test(String(texto || ""));
     const frase = primeira ? fraseDeAnuncio(texto, cfg.frases) || (linkAnuncio ? "Marketplace" : "") : linkAnuncio ? "Marketplace" : "";
     if (!dados && !frase) return false;
@@ -2175,6 +2205,7 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     const regra = S.config.atendimento?.quemAtende || "anuncio";
     if (regra === "todos") return true;
     const corte = S.config.atendimento?.ativoDesde;
+    if (c.origemLead === "anuncio" && c.anuncio?.em && (!corte || String(c.anuncio.em) >= corte)) return true; // voltou por um anúncio
     const novo = c.origem !== "whatsapp-historico" && (!corte || String(c.criadoEm || "") >= corte);
     if (!novo) return false;
     return regra === "novos" || c.origemLead === "anuncio";
@@ -2185,6 +2216,8 @@ Em "tags", até 3 palavras curtas úteis para achar a conversa (ex.: "iphone 15"
     if (c?.ofertaIaAte && new Date(c.ofertaIaAte) > agora && c.modo !== "manual" && !["fornecedor", "pessoal"].includes(c.categoria)) return "auto";
     if (c && !iaPodeAtender(c)) return "manual"; // cliente fora da regra: só o dono (ou ele libera)
     const proprio = c?.modo && c.modo !== "geral" && MODOS[c.modo] ? c.modo : null;
+    // Lead de anúncio: a IA responde sozinha também de dia (a não ser que o dono tenha escolhido o modo desta conversa).
+    if (!proprio && c?.origemLead === "anuncio" && S.config.anuncio?.ativo !== false && S.config.anuncio?.auto !== false) return "auto";
     // Cliente que recebeu follow-up (a Duda): a IA atende sozinha as respostas dele por 3 dias, só nessa conversa.
     if (c?.fuAutoAte && new Date(c.fuAutoAte) > agora && S.config.followup?.respostaAuto !== false) return proprio === "manual" ? "manual" : "auto";
     if (noturno(agora)) return proprio === "manual" ? "manual" : "auto";
