@@ -453,6 +453,12 @@ export function mesclarChave(k, base, local, remoto) {
     return { ...remoto, ...local, mensagens: msgs, api, notas, rascunho: daqui("rascunho"), rascunhoOriginal: daqui("rascunhoOriginal"), rascunhoVer: daqui("rascunhoVer"), rascunhoFollowup: daqui("rascunhoFollowup") };
   }
   if (k === "seq") return { ...remoto, ...local, aprov: Math.max(local.aprov || 0, remoto.aprov || 0) };
+  if (k === "disparo" && local.id === remoto.id) {
+    // O servidor manda as mensagens enquanto o dono edita, pausa ou cancela: cada lado fica com o que ele mudou.
+    const b = base || {};
+    const daqui = (campo) => (json(local[campo]) !== json(b[campo]) ? local[campo] : remoto[campo]);
+    return { ...remoto, ...local, oferta: daqui("oferta"), editadoEm: daqui("editadoEm"), edicoes: daqui("edicoes"), status: daqui("status") };
+  }
   if (k === "uso") {
     const r = { ...remoto };
     for (const [mes, v] of Object.entries(local)) {

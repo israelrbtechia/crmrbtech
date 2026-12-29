@@ -79,6 +79,38 @@ const st2 = (await statusDisparo()).disparo;
 ok(st2.status === "concluido" && st2.enviados === 5 && para("5548911110005").endsWith(OFERTA), "agora foi e o disparo terminou");
 ok(enviados.some((e) => e.phone === "5548900000000" && /Disparo da oferta concluído: \*5\*/.test(e.message)), "o dono recebe o resumo no WhatsApp");
 
+console.log("\n3) Editar a mensagem com o disparo em andamento");
+{
+  const { mesclarChave } = await import("../nucleo/negocio.js");
+  const NOVA = `*Última chamada de 2026* 🥂\n\n✅ *iPhone 13* R$ 1.890 no Pix\nSó até 31/12!`;
+  const cs = linhas.get("contatos");
+  for (const [id, nome, tel] of [["q1", "Ana", "5548911120001"], ["q2", "Bruno", "5548911120002"], ["q3", "Caio", "5548911120003"]]) {
+    cs.push(cli(id, nome, tel));
+    linhas.set(`conv:${id}`, { mensagens: [{ id: id + "a", de: "cliente", texto: "e o 13?", em: ontem, naIA: true }], api: [], notas: [] });
+  }
+  linhas.set("contatos", cs);
+  const d3 = await iniciarDisparo({ oferta: OFERTA, publico: "naocompraram", limite: 50 });
+  ok(d3.total === 3, "novo disparo para 3 clientes");
+  // Logo depois da 1ª mensagem sair, o dono edita (o servidor está no meio do disparo).
+  let editou = null;
+  simulado.aoEnviar = async (corpo) => { if (!editou && corpo.phone.startsWith("554891112")) editou = await controlarDisparo("editar", { oferta: NOVA }); };
+  await processarDisparo({ intervalo: [0, 0], tempoMs: 200e3 });
+  simulado.aoEnviar = null;
+  const msgs = ["5548911120001", "5548911120002", "5548911120003"].map(para);
+  ok(editou?.editadoEm && editou.oferta === NOVA, "a edição foi aceita no meio do disparo");
+  ok(msgs[0].endsWith(OFERTA) && msgs[1].endsWith(NOVA) && msgs[2].endsWith(NOVA), "a 1ª saiu com a mensagem antiga e as próximas com a nova");
+  const st3 = (await statusDisparo()).disparo;
+  ok(st3.status === "concluido" && st3.oferta === NOVA && st3.enviadosAntesDaEdicao === 1, "o disparo terminou com a mensagem nova guardada (1 saiu antes da edição)");
+  let erro = ""; try { await controlarDisparo("editar", { oferta: NOVA + " ." }); } catch (e) { erro = e.message; }
+  ok(/já terminou/.test(erro), "disparo que já terminou não é editado");
+  // A gravação do servidor que chega depois não desfaz a edição.
+  const base = { id: "x", oferta: "A", status: "rodando", fila: ["1", "2"], enviados: [] };
+  const doServidor = { ...base, fila: ["2"], enviados: [{ id: "1" }] };
+  const editado = { ...base, oferta: "B", editadoEm: "agora", edicoes: 1 };
+  const junto = mesclarChave("disparo", base, doServidor, editado);
+  ok(junto.oferta === "B" && junto.fila.join() === "2" && junto.enviados.length === 1, "edição e envio ao mesmo tempo: fica a mensagem nova e o progresso do envio");
+}
+
 ok(![...linhas.keys()].some((k) => k.startsWith("_trava:")), "nenhuma trava esquecida");
 console.log(falhas.length ? `\nFALHAS (${falhas.length}):\n- ${falhas.join("\n- ")}` : "\nDISPARO: TODAS AS VERIFICAÇÕES PASSARAM");
 process.exit(falhas.length ? 1 : 0);

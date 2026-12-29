@@ -2640,10 +2640,12 @@ function cartaoDisparo() {
   const st = { rodando: ["az", "Disparando"], pausado: ["am", "Pausado"], concluido: ["vd", "Concluído"], cancelado: ["vm", "Cancelado"] }[d.status] || ["", d.status];
   return `<div class="cartao" style="margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>📣 Disparo de oferta</b><span class="etq ${st[0]}">${st[1]}</span><span class="suave peq">${esc(PUBLICOS_OFERTA[d.publico] || "")} · ${quandoRelativo(d.criadoEm)}</span><span class="espaco"></span>
+      ${["rodando", "pausado"].includes(d.status) ? `<button class="btn pq" data-a="disparo-editar" title="Muda a mensagem das próximas; as que já saíram ficam como estão">✏️ Editar mensagem</button>` : ""}
       ${d.status === "rodando" ? `<button class="btn pq" data-a="disparo-ctl" data-v="pausar">${ICONES.pausa}Pausar</button>` : ""}
       ${d.status === "pausado" ? `<button class="btn pq ok" data-a="disparo-ctl" data-v="retomar">${ICONES.play}Retomar</button>` : ""}
       ${["rodando", "pausado"].includes(d.status) ? `<button class="btn pq perigo" data-a="disparo-ctl" data-v="cancelar">Cancelar</button>` : ""}</div>
     <p style="margin:8px 0;white-space:pre-line" class="peq">${esc(d.oferta)}</p>
+    ${d.editadoEm ? `<p class="suave peq" style="margin:-4px 0 8px">✏️ Editada ${quandoRelativo(d.editadoEm)}${d.enviadosAntesDaEdicao ? `: as ${d.enviadosAntesDaEdicao} primeiras saíram com a mensagem antiga` : ""}.</p>` : ""}
     <div style="height:8px;border-radius:99px;background:var(--borda);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--ok, #1fe27a)"></div></div>
     <p class="suave peq" style="margin:6px 0 0"><b>${d.enviados}</b> enviada(s) de ${d.total}${d.falhas ? ` · ${d.falhas} falha(s)` : ""}${d.pulados ? ` · ${d.pulados} pulado(s)` : ""}${d.faltam && d.status === "rodando" ? ` · faltam ${d.faltam} (uns ${Math.ceil(d.faltam * 0.6)} min)` : ""}${d.aviso ? ` · <b>${esc(d.aviso)}</b>` : ""}</p>
     ${d.ultimasFalhas?.length ? `<div class="aviso peq" style="margin-top:8px;border-color:var(--erro);background:rgba(255,107,107,.08)"><b>Por que falhou:</b>${d.ultimasFalhas.map((f) => `<div>· <a href="#conversas/${f.id}">${esc(f.nome || "cliente")}</a>: ${esc(f.erro || "sem motivo")}</div>`).join("")}${d.falhas ? `<div style="margin-top:6px"><button class="btn pq" data-a="disparo-ctl" data-v="refazer">${ICONES.atualizar}Tentar de novo as ${d.falhas} que falharam</button></div>` : ""}</div>` : ""}
@@ -2689,6 +2691,24 @@ async function confirmarDisparo() {
     render();
   } catch (e) { toast(e.message, "erro"); }
 }
+ACOES["disparo-editar"] = () => {
+  const d = DISPARO.info;
+  if (!d || !["rodando", "pausado"].includes(d.status)) return toast("Esse disparo já terminou.", "erro");
+  abrirModal("✏️ Editar a mensagem do disparo", `<p class="suave peq" style="margin-top:0">A mensagem nova vale para os <b>${d.faltam} cliente(s)</b> que ainda não receberam. ${d.enviados ? `As ${d.enviados} que já saíram ficam como estão.` : ""} Ela sai exatamente como você escrever, com a frase pessoal da IA em cima.</p>
+    <label for="disp-editar">A oferta</label>
+    <textarea id="disp-editar" rows="12">${esc(d.oferta)}</textarea>`,
+  [{ texto: "Cancelar", acao: fecharModal }, { texto: "Salvar mensagem", classe: "prim", acao: async () => {
+    const oferta = $("#disp-editar").value.trim();
+    if (oferta.length < 10) return toast("Escreva a oferta: o que é, o preço e até quando vale.", "erro");
+    try {
+      const { disparo } = await apiDisparo("POST", { acao: "editar", oferta });
+      DISPARO.info = disparo; DISPARO.em = Date.now();
+      fecharModal();
+      toast(`Mensagem atualizada: vale para os ${disparo.faltam} que faltam.`, "ok");
+      render();
+    } catch (e) { toast(e.message, "erro"); }
+  } }]);
+};
 ACOES["disparo-ctl"] = async (el) => {
   const acao = el.dataset.v;
   if (acao === "cancelar" && !confirm("Cancelar o disparo? Quem ainda não recebeu não vai receber.")) return;

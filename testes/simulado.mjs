@@ -10,7 +10,7 @@ process.env.ZAPI_TOKEN = "TOK";
 
 export const linhas = new Map(); // chave -> valor
 export const enviados = []; export const pedidosIA = [];
-export const simulado = { respostaOrigem: false, falharEnvioPara: new Set(), responderIA: null };
+export const simulado = { respostaOrigem: false, falharEnvioPara: new Set(), responderIA: null, aoEnviar: null };
 export const falhas = []; export const ok = (c, m) => { if (!c) { falhas.push(m); console.log("  ✘", m); } else console.log("  ✔", m); };
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
 export const msgIA = (texto, model) => json({ id: "msg", type: "message", role: "assistant", model, stop_reason: "end_turn", stop_details: null, usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "text", text: texto }] });
@@ -41,7 +41,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (u.hostname === "api.z-api.io") {
     const corpo = opts.body ? JSON.parse(opts.body) : {};
-    if (/send-text$/.test(u.pathname)) { if (simulado.falharEnvioPara.has(corpo.phone)) return json({ error: "phone not exists" }, 400); enviados.push(corpo); return json({ messageId: "Z" + enviados.length, zaapId: "z" }); }
+    if (/send-text$/.test(u.pathname)) { if (simulado.falharEnvioPara.has(corpo.phone)) return json({ error: "phone not exists" }, 400); enviados.push(corpo); if (simulado.aoEnviar) await simulado.aoEnviar(corpo); return json({ messageId: "Z" + enviados.length, zaapId: "z" }); }
     return json({});
   }
   if (u.hostname === "api.anthropic.com") {
